@@ -273,22 +273,22 @@ static int build_on_remote(const char *ctl, const char *dest, const char *uname,
     char cmd[2400], bdir[120];
     snprintf(bdir, sizeof bdir, "$HOME/.cache/winless/build-%016llx", fnv64(1469598103934665603ULL, tar, tl));
     snprintf(cmd, sizeof cmd, "command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1");
-    { char *av[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, cmd, NULL }; if (run_capture(av, NULL, 0, NULL, 1) != 0) { free(tar); return 0; } }
+    { char *av[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, cmd, NULL }; if (run_capture(av, NULL, 0, NULL, 1) != 0) { free(tar); return 0; } }
     fprintf(stderr, "winless ssh: %s has a C compiler; building winless there for %s (a minute, once)...\n", dest, uname);
     snprintf(cmd, sizeof cmd, "B=\"%s\"; rm -rf \"$B\" && mkdir -p \"$B\" && cat > \"$B/src.tar.gz\"", bdir);
-    { char *av[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, cmd, NULL }; if (run_capture(av, tar, tl, NULL, 0) != 0) { free(tar); return 0; } }
+    { char *av[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, cmd, NULL }; if (run_capture(av, tar, tl, NULL, 0) != 0) { free(tar); return 0; } }
     free(tar);
     snprintf(cmd, sizeof cmd,
         "B=\"%s\"; cd \"$B\" && tar xzf src.tar.gz && CC=$(command -v cc || command -v gcc || command -v clang) && "
         "\"$CC\" -std=c11 -O2 -static -D_POSIX_C_SOURCE=200809L -DPACKAGE_VERSION='\"%s\"' -o winless *.c -lsqlite3 -lm -lpthread -ldl >build.log 2>&1 "
         "|| { tail -n 6 build.log >&2; exit 1; }", bdir, PACKAGE_VERSION);
     int built;
-    { char *av[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, cmd, NULL }; built = run_capture(av, NULL, 0, NULL, 0) == 0; }
+    { char *av[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, cmd, NULL }; built = run_capture(av, NULL, 0, NULL, 0) == 0; }
     int saved = 0;
     if (built) {                                                              /* fetch it (8-bit clean: no terminal), check it, keep it */
         sb_t bin; sb_init(&bin);
         snprintf(cmd, sizeof cmd, "cat \"%s/winless\"", bdir);
-        char *av[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, cmd, NULL };
+        char *av[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, cmd, NULL };
         if (run_capture(av, NULL, 0, &bin, 1) == 0 && bin.len > 100000 && !memcmp(bin.s, "\177ELF", 4)) {
             char adir[1100], pdir[1300], tmp[1500], fin[1500];
             archive_dir(adir, sizeof adir);
@@ -305,7 +305,7 @@ static int build_on_remote(const char *ctl, const char *dest, const char *uname,
         sb_free(&bin);
     }
     snprintf(cmd, sizeof cmd, "rm -rf \"%s\"", bdir);
-    { char *av[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, cmd, NULL }; run_capture(av, NULL, 0, NULL, 1); }
+    { char *av[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, cmd, NULL }; run_capture(av, NULL, 0, NULL, 1); }
     if (saved) fprintf(stderr, "winless ssh: kept the build for %s in the archive\n", uname);
     else fprintf(stderr, "winless ssh: could not build a static winless on %s (it needs libsqlite3's headers and the static libc and sqlite libraries)\n", dest);
     return saved;
@@ -318,7 +318,7 @@ static int prepare_remote(const char *ctl, const char *dest, char *pathdir, size
     static const char probe[] =
         "printf 'WL-UNAME %s\\n' \"$(uname -sm)\"; "
         "\"${SHELL:-/bin/sh}\" -lc 'winless --features 2>/dev/null | while read f; do echo \"WL-FEATURE $f\"; done'";
-    char *av[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, (char *)probe, NULL };
+    char *av[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, (char *)probe, NULL };
     if (run_capture(av, NULL, 0, &out, 1) < 0) { sb_free(&out); fprintf(stderr, "winless ssh: cannot inspect %s; the shell will work but not winless\n", dest); return -1; }
     char uname[128] = ""; int has_bell = 0;
     for (char *line = out.s, *nl; line && *line; line = nl ? nl + 1 : NULL) {
@@ -345,22 +345,22 @@ static int prepare_remote(const char *ctl, const char *dest, char *pathdir, size
     /* already there (an earlier session uploaded it) and it runs? */
     char cmd[600]; snprintf(cmd, sizeof cmd, "D=\"%s\"; [ -x \"$D/winless\" ] && \"$D/winless\" --features", dir);
     sb_init(&out);
-    char *av1[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, cmd, NULL };
+    char *av1[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, cmd, NULL };
     run_capture(av1, NULL, 0, &out, 1);
     int have = out.len >= 4 && strstr(out.s, "bell") != NULL; sb_free(&out);
     if (!have) {
         fprintf(stderr, "winless ssh: uploading winless (%s, %.1f MB) to %s...\n", uname, (double)bl / 1048576.0, dest);
         snprintf(cmd, sizeof cmd, "D=\"%s\" && mkdir -p \"$D\" && cat > \"$D/winless.new.$$\" && chmod 755 \"$D/winless.new.$$\" && mv -f \"$D/winless.new.$$\" \"$D/winless\"", dir);
-        char *av2[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, cmd, NULL };
+        char *av2[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, cmd, NULL };
         int ok = run_capture(av2, bdata, bl, NULL, 0) == 0;
         if (ok) {
             snprintf(cmd, sizeof cmd, "D=\"%s\" && cat > \"$D/viewer.html.new.$$\" && mv -f \"$D/viewer.html.new.$$\" \"$D/viewer.html\"", dir);
-            char *av3[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, cmd, NULL };
+            char *av3[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, cmd, NULL };
             ok = run_capture(av3, hdata, hl, NULL, 0) == 0;
         }
         if (ok) {
             snprintf(cmd, sizeof cmd, "\"%s/winless\" --features", dir);
-            sb_init(&out); char *av4[] = { (char *)ssh_bin(), "-S", (char *)ctl, (char *)dest, cmd, NULL };
+            sb_init(&out); char *av4[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, cmd, NULL };
             run_capture(av4, NULL, 0, &out, 1);
             ok = strstr(out.s, "bell") != NULL; sb_free(&out);
             if (!ok) fprintf(stderr, "winless ssh: the uploaded winless does not run on %s (%s)\n", dest, uname);
