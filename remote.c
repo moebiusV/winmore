@@ -72,7 +72,16 @@ static int run_capture(char *const argv[], const char *in, size_t inlen, sb_t *o
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
-static int run_plain(char *const argv[]) { return run_capture(argv, NULL, 0, NULL, 0); }       /* output to the screen */
+/* Run a program with OUR stdin, stdout and stderr (the terminal): the ssh that authenticates on this terminal, and the shell session itself.  (This used to go through run_capture, whose pipes gave the
+ * shell no terminal and threw its output away.) */
+static int run_plain(char *const argv[]) {
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) { execvp(argv[0], argv); _exit(127); }
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
 
 static void msleep_(int ms) { struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L }; nanosleep(&ts, NULL); }
 
@@ -84,23 +93,35 @@ static int sockaddr_for(struct sockaddr_un *a, const char *path) {
 }
 
 /* ------------------------------------------------------------------------------------------------ the bell (remote side) */
+/* The socket a stable path: besides the random one of each session ($WINLESS_BELL), `winless ssh` forwards /tmp/winless-bell-UID.sock on the host (UID that of the login account; sshd makes it 0600), so a winless that was
+ * NOT started from the ssh session's shell (a tmux session that was already running, a service of the same account) still finds the way back to the desktop.  With several desktops connected the last one wins. */
+static void stable_bell_path(char *buf, size_t n, unsigned uid) { snprintf(buf, n, "/tmp/winless-bell-%u.sock", uid); }
+
+/* A connected socket to the bell: the one named by $WINLESS_BELL, else (or if that does not answer) the stable one of this account; -1 if neither does. */
+static int bell_connect(void) {
+    char stable[64]; stable_bell_path(stable, sizeof stable, (unsigned)getuid());
+    const char *cand[2] = { getenv("WINLESS_BELL"), stable };
+    for (int i = 0; i < 2; i++) {
+        struct sockaddr_un a; const char *p = cand[i];
+        if (!p || !*p || sockaddr_for(&a, p)) continue;
+        int s = socket(AF_UNIX, SOCK_STREAM, 0); if (s < 0) continue;
+        if (connect(s, (struct sockaddr *)&a, sizeof a) == 0) return s;
+        close(s);
+    }
+    return -1;
+}
+
 int bell_available(void) {
-    const char *p = getenv("WINLESS_BELL"); struct sockaddr_un a;
-    if (!p || !*p || sockaddr_for(&a, p)) return 0;
-    int s = socket(AF_UNIX, SOCK_STREAM, 0); if (s < 0) return 0;
-    int ok = connect(s, (struct sockaddr *)&a, sizeof a) == 0;
+    int s = bell_connect(); if (s < 0) return 0;
     close(s);
-    return ok;
+    return 1;
 }
 
 int bell_call(const char *line, size_t n, char **reply) {
-    const char *p = getenv("WINLESS_BELL"); struct sockaddr_un a;
     *reply = NULL;
-    if (!p || !*p || sockaddr_for(&a, p)) return -1;
-    int s = socket(AF_UNIX, SOCK_STREAM, 0); if (s < 0) return -1;
+    int s = bell_connect(); if (s < 0) return -1;
     struct timeval tv = { 60, 0 };
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    if (connect(s, (struct sockaddr *)&a, sizeof a) < 0) { close(s); return -1; }
     size_t off = 0;
     while (off < n) {
         ssize_t w = send(s, line + off, n - off, MSG_NOSIGNAL);
@@ -312,11 +333,12 @@ static int build_on_remote(const char *ctl, const char *dest, const char *uname,
 }
 
 /* On success sets *pathdir to the directory (as the host's shell will expand it) to put first on PATH, or "" if the host's own winless is used. */
+static long g_remote_uid = -1;                                              /* the login account's uid on the host, from the probe of prepare_remote */
 static int prepare_remote(const char *ctl, const char *dest, char *pathdir, size_t pn) {
     pathdir[0] = 0;
     sb_t out; sb_init(&out);
     static const char probe[] =
-        "printf 'WL-UNAME %s\\n' \"$(uname -sm)\"; "
+        "printf 'WL-UNAME %s\\n' \"$(uname -sm)\"; printf 'WL-UID %s\\n' \"$(id -u)\"; "
         "\"${SHELL:-/bin/sh}\" -lc 'winless --features 2>/dev/null | while read f; do echo \"WL-FEATURE $f\"; done'";
     char *av[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, (char *)probe, NULL };
     if (run_capture(av, NULL, 0, &out, 1) < 0) { sb_free(&out); fprintf(stderr, "winless ssh: cannot inspect %s; the shell will work but not winless\n", dest); return -1; }
@@ -324,6 +346,7 @@ static int prepare_remote(const char *ctl, const char *dest, char *pathdir, size
     for (char *line = out.s, *nl; line && *line; line = nl ? nl + 1 : NULL) {
         nl = strchr(line, '\n'); if (nl) *nl = 0;
         if (!strncmp(line, "WL-UNAME ", 9)) snprintf(uname, sizeof uname, "%s", line + 9);
+        else if (!strncmp(line, "WL-UID ", 7)) g_remote_uid = atol(line + 7);
         else if (!strncmp(line, "WL-FEATURE ", 11) && !strncmp(line + 11, "bell", 4)) has_bell = 1;
         if (!nl) break;
     }
@@ -454,6 +477,15 @@ int remote_ssh_main(int argc, char **argv) {
     /* 2. a winless on the host that knows the bell (its own, or ours uploaded); if that cannot be arranged the shell still works */
     char pathdir[200];
     prepare_remote(ctl, dest, pathdir, sizeof pathdir);
+    /* the stable bell: the same relay socket, also at a path every process of this account on the host can find (see bell_connect) */
+    if (g_remote_uid >= 0) {
+        char stable[64], spec[800]; stable_bell_path(stable, sizeof stable, (unsigned)g_remote_uid);
+        snprintf(spec, sizeof spec, "%s:%s", stable, bell);
+        char rmcmd[120]; snprintf(rmcmd, sizeof rmcmd, "rm -f '%s'", stable);      /* sshd does not replace a socket file that is already there (a session that ended badly, or another desktop: the last to connect wins) */
+        { char *rv[] = { (char *)ssh_bin(), "-T", "-S", ctl, (char *)dest, rmcmd, NULL }; run_capture(rv, NULL, 0, NULL, 1); }
+        char *av[] = { (char *)ssh_bin(), "-S", ctl, "-O", "forward", "-R", spec, (char *)dest, NULL };
+        if (run_capture(av, NULL, 0, NULL, 1) != 0) fprintf(stderr, "winless ssh: could not forward %s on %s (a winless that this shell did not start will not find the desktop)\n", stable, dest);
+    }
     /* 3. the shell: through the same connection, with the bell's address (and our winless first on PATH, if uploaded) in its environment */
     {
         sb_t rc_cmd; sb_init(&rc_cmd);

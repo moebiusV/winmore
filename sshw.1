@@ -70,6 +70,17 @@ your desktop (with
 through the same connection, so no further login) and opens the window there. The window is opened on an address that carries the
 server's secret, which the server trades for a cookie; the forward is removed when the server goes away. Closing the shell ends the
 connection and the relay.
+.SH PROCESSES THAT SSHW DID NOT START
+The shell that
+.B sshw
+starts has $WINLESS_BELL.  A program of the same account on the host that did not come from that shell (a tmux session that was already running, a service) has no such variable.  So
+.B sshw
+also forwards the same relay at /tmp/winless\-bell\-UID.sock on the host (UID that of the login account; sshd makes it mode 0600, and an old socket file is removed first), and
+.B winless
+there tries $WINLESS_BELL first and that path second.  While an
+.B sshw
+session is connected, such a program can ring the bell and get its window on the desktop; with none connected the path does not answer and winless says no window can be opened.  With several desktops
+connected the last one to connect wins.  Only the same account can use it.
 .SH HOSTS WITHOUT WINLESS
 On connecting,
 .B sshw
