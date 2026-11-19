@@ -1,6 +1,8 @@
 /* test_unit.c -- unit tests for util.c (UTF-8 cleaning, buffers) and json.c.  Copyright (C) 2026 David Walther. GPL-3.0-or-later. */
 #define _POSIX_C_SOURCE 200809L
 #include "testlib.h"
+#include <stdio.h>
+#include <unistd.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -331,6 +333,31 @@ static void t_llm_prompt_and_command(void) {
     llm_free_argv(a); unsetenv("WINLESS_CLAUDE");
 }
 
+/* The page is found in the user's data directory when the build's own directory has none (a binary copied to another machine), and the
+ * error names the places looked at. */
+static void t_viewer_page_lookup(void) {
+    char tried[4096], dd[1100];
+    const char *home = getenv("HOME");
+    snprintf(dd, sizeof dd, "%s/.local/share/winless", home);
+    char *own = tmp_write("own.html", "<html></html>", 13);
+    setenv("WINLESS_HTML", own, 1);
+    CHECK_STR(viewer_html_find(tried, sizeof tried), own);                    /* $WINLESS_HTML first */
+    setenv("WINLESS_HTML", "/nonexistent/viewer.html", 1);
+    const char *p = viewer_html_find(tried, sizeof tried);
+    if (!p) {                                                                  /* no installed copy on this machine: nothing found, and every place is named */
+        CHECK_CONTAINS(tried, "/nonexistent/viewer.html");
+        CHECK_CONTAINS(tried, "/.local/share/winless/viewer.html");
+    }
+    char path[1200]; snprintf(path, sizeof path, "%s/viewer.html", dd);
+    winless_data_dir(dd, sizeof dd);
+    FILE *f = fopen(path, "w"); if (!f) FAIL("cannot write %s", path);
+    fputs("<html></html>", f); fclose(f);
+    p = viewer_html_find(tried, sizeof tried);
+    if (!p) FAIL("the page in the data directory was not found (%s)", tried);
+    unsetenv("WINLESS_HTML");
+    unlink(path);
+}
+
 int main(void) {
     testlib_init_noserver();
     static const testcase tests[] = {
@@ -353,6 +380,7 @@ int main(void) {
         { "edits_verify", t_edits_verify, 0 },
         { "edits_islands_and_apply", t_edits_islands_and_apply, 0 },
         { "llm_prompt_and_command", t_llm_prompt_and_command, 0 },
+        { "viewer_page_lookup", t_viewer_page_lookup, 0 },
     };
     return run_tests(tests, sizeof tests / sizeof *tests) ? 1 : 0;
 }

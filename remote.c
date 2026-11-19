@@ -342,16 +342,17 @@ static int prepare_remote(const char *ctl, const char *dest, char *pathdir, size
         "\"${SHELL:-/bin/sh}\" -lc 'winless --features 2>/dev/null | while read f; do echo \"WL-FEATURE $f\"; done'";
     char *av[] = { (char *)ssh_bin(), "-T", "-S", (char *)ctl, (char *)dest, (char *)probe, NULL };
     if (run_capture(av, NULL, 0, &out, 1) < 0) { sb_free(&out); fprintf(stderr, "winless ssh: cannot inspect %s; the shell will work but not winless\n", dest); return -1; }
-    char uname[128] = ""; int has_bell = 0;
+    char uname[128] = ""; int has_bell = 0, has_viewer = 0;
     for (char *line = out.s, *nl; line && *line; line = nl ? nl + 1 : NULL) {
         nl = strchr(line, '\n'); if (nl) *nl = 0;
         if (!strncmp(line, "WL-UNAME ", 9)) snprintf(uname, sizeof uname, "%s", line + 9);
         else if (!strncmp(line, "WL-UID ", 7)) g_remote_uid = atol(line + 7);
-        else if (!strncmp(line, "WL-FEATURE ", 11) && !strncmp(line + 11, "bell", 4)) has_bell = 1;
+        else if (!strncmp(line, "WL-FEATURE ", 11) && !strcmp(line + 11, "bell")) has_bell = 1;
+        else if (!strncmp(line, "WL-FEATURE ", 11) && !strcmp(line + 11, "viewer")) has_viewer = 1;
         if (!nl) break;
     }
     sb_free(&out);
-    if (has_bell) return 0;                                                 /* the host has its own, recent enough */
+    if (has_bell && has_viewer) return 0;                                   /* the host has its own, recent enough, and it can find its page */
     if (!*uname) { fprintf(stderr, "winless ssh: %s did not say what it is; the shell will work but not winless\n", dest); return -1; }
     char key[128]; snprintf(key, sizeof key, "%s", uname);
     for (char *p = key; *p; p++) if (*p == ' ' || *p == '/') *p = '-';
@@ -500,6 +501,10 @@ int remote_ssh_main(int argc, char **argv) {
         av[n++] = (char *)dest; av[n++] = rc_cmd.s; av[n] = NULL;
         rc = run_plain(av);
         sb_free(&rc_cmd);
+    }
+    {
+        char rmcmd[900]; snprintf(rmcmd, sizeof rmcmd, "rm -f '%s'", rbell);          /* this session's own socket on the host (sshd leaves it behind) */
+        char *rv[] = { (char *)ssh_bin(), "-T", "-S", ctl, (char *)dest, rmcmd, NULL }; run_capture(rv, NULL, 0, NULL, 1);
     }
     {
         char *av[] = { (char *)ssh_bin(), "-S", ctl, "-O", "exit", (char *)dest, NULL };

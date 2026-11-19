@@ -127,21 +127,46 @@ char *read_file(const char *path, size_t *len) {
     return sb_detach(&b, len);
 }
 
-/* Where viewer.html lives: $WINLESS_HTML, the installed data directory, or next to the executable (source tree). */
-const char *viewer_html_path(void) {
+/* Where viewer.html lives, tried in this order (so a binary copied to another machine or prefix still finds its page):
+ * $WINLESS_HTML; the directory this build was configured to install into; beside the executable (source tree, a copy sshw uploaded);
+ * ../share/winless beside the executable (any install prefix); the user's data directory ($XDG_DATA_HOME/winless or ~/.local/share/winless).
+ * Returns the first readable one, or NULL; *tried (if given) then names every place looked at, for an error message. */
+const char *viewer_html_find(char *tried, size_t tn) {
     static char buf[4200];
+    char cand[6][4200]; int nc = 0;
     const char *env = getenv("WINLESS_HTML");
-    if (env && *env && access(env, R_OK) == 0) return env;
+    if (env && *env) snprintf(cand[nc++], sizeof cand[0], "%s", env);
 #ifdef PKGDATADIR
-    snprintf(buf, sizeof buf, "%s/viewer.html", PKGDATADIR);
-    if (access(buf, R_OK) == 0) return buf;
+    snprintf(cand[nc++], sizeof cand[0], "%s/viewer.html", PKGDATADIR);
 #endif
     char exe[4096];
     ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
     if (n > 0) {
         exe[n] = 0;
         char *slash = strrchr(exe, '/');
-        if (slash) { *slash = 0; snprintf(buf, sizeof buf, "%s/viewer.html", exe); if (access(buf, R_OK) == 0) return buf; }
+        if (slash) {
+            *slash = 0;
+            snprintf(cand[nc++], sizeof cand[0], "%s/viewer.html", exe);
+            snprintf(cand[nc++], sizeof cand[0], "%s/../share/winless/viewer.html", exe);
+        }
     }
-    return "viewer.html";
+    {
+        const char *home = getenv("HOME"), *xdg = getenv("XDG_DATA_HOME");
+        if (xdg && *xdg) snprintf(cand[nc++], sizeof cand[0], "%s/winless/viewer.html", xdg);
+        else if (home && *home) snprintf(cand[nc++], sizeof cand[0], "%s/.local/share/winless/viewer.html", home);
+    }
+    if (tried && tn) tried[0] = 0;
+    for (int i = 0; i < nc; i++) {
+        if (access(cand[i], R_OK) == 0) { snprintf(buf, sizeof buf, "%.4000s", cand[i]); return buf; }
+        if (tried && tn) {
+            size_t l = strlen(tried);
+            snprintf(tried + l, tn - l, "%s%s", l ? ", " : "", cand[i]);
+        }
+    }
+    return NULL;
+}
+
+const char *viewer_html_path(void) {
+    const char *p = viewer_html_find(NULL, 0);
+    return p ? p : "viewer.html";
 }

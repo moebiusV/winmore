@@ -56,7 +56,7 @@ static void setup_fakes(void) {
     char rbin[700]; snprintf(rbin, sizeof rbin, "%s/rbin", tmp_dir()); mkdir(rbin, 0755);
     char rpath[1000]; snprintf(rpath, sizeof rpath, "%s/winless", rbin);
     FILE *mock = fopen(rpath, "w");                                    /* the host already has a winless that knows the bell */
-    if (mock) { fputs("#!/bin/sh\nif [ \"$1\" = --features ]; then echo bell; fi\n", mock); fclose(mock); chmod(rpath, 0755); }
+    if (mock) { fputs("#!/bin/sh\nif [ \"$1\" = --features ]; then echo bell; echo viewer; fi\n", mock); fclose(mock); chmod(rpath, 0755); }
     snprintf(rpath, sizeof rpath, "%s:/usr/bin:/bin", rbin);
     setenv("FAKE_REMOTE_PATH", rpath, 1);
     setenv("WINLESS_BROWSER", make_script("fakebrowser.sh", "#!/bin/sh\necho \"$1\" >> \"$FAKE_BROWSER_LOG\"\n"), 1);
@@ -197,6 +197,30 @@ static void t_a_host_with_its_own_winless_is_left_alone(void) {
     free(which); free(log);
 }
 
+/* A host whose winless knows the bell but cannot find its page (a copy built for another prefix) is passed over: ours is uploaded. */
+static void t_a_host_winless_that_cannot_find_its_page_is_passed_over(void) {
+    setup_fakes();
+    char rpath[1000]; snprintf(rpath, sizeof rpath, "%s/rbin/winless", tmp_dir());
+    FILE *mock = fopen(rpath, "w");
+    if (!mock) FAIL("cannot write the mock");
+    fputs("#!/bin/sh\nif [ \"$1\" = --features ]; then echo bell; fi\n", mock); fclose(mock); chmod(rpath, 0755);
+    struct utsname u; if (uname(&u)) FAIL("uname failed");
+    char dist[400], plat[600], bin[700];
+    snprintf(dist, sizeof dist, "%s/rdist", tmp_dir()); mkdir(dist, 0755);
+    snprintf(plat, sizeof plat, "%s/%s-%s", dist, u.sysname, u.machine); mkdir(plat, 0755);
+    snprintf(bin, sizeof bin, "%s/winless", plat); copy_file(g_bin, bin);
+    setenv("WINLESS_REMOTE_DIR", dist, 1);
+    char *probe = make_script("which4.sh", "#!/bin/sh\ncommand -v winless > \"$FAKE_LOG.which\"\n");
+    pid_t pid = spawn_ssh((char *const[]){ "fakehost", probe, NULL });
+    CHECK_INT(wait_exit(pid, 60), 0);
+    char *log = slurp(g_log);
+    char p[760]; snprintf(p, sizeof p, "%s.which", g_log);
+    char *which = slurp(p);
+    CHECK_CONTAINS(which, ".cache/winless/remote/");             /* and is first on the shell's PATH */
+    CHECK_INT(lines_with(log, "rm -f '/tmp/winless-") >= 1, 1);  /* the session's own socket on the host is removed at the end */
+    free(which); free(log);
+}
+
 /* A host with no winless gets ours: uploaded once (byte for byte), put first on the shell's PATH, and reused by later sessions. */
 static void t_a_host_without_winless_gets_ours_uploaded_once(void) {
     setup_fakes();
@@ -300,6 +324,7 @@ int main(void) {
         { "a_host_without_winless_gets_ours_uploaded_once", t_a_host_without_winless_gets_ours_uploaded_once, 0 },
         { "a_host_with_a_compiler_builds_one_and_the_archive_keeps_it", t_a_host_with_a_compiler_builds_one_and_the_archive_keeps_it, 0 },
         { "a_dead_bell_means_a_local_window_with_the_secret", t_a_dead_bell_means_a_local_window_with_the_secret, 0 },
+        { "a_host_winless_that_cannot_find_its_page_is_passed_over", t_a_host_winless_that_cannot_find_its_page_is_passed_over, 0 },
     };
     return run_tests(tests, sizeof tests / sizeof *tests) ? 1 : 0;
 }

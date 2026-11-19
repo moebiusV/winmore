@@ -102,6 +102,8 @@ Troubleshooting
   - "ssh could not forward the port": sshd on the host refuses forwarding; check AllowTcpForwarding and AllowStreamLocalForwarding in its
     sshd_config (both default to yes).
   - "no browser found on the desktop": set WINLESS_BROWSER on your desktop to a Chromium-based browser (as for local use).
+  - "cannot find viewer.html": the binary was copied without its page.  Put viewer.html in ~/.local/share/winless/ (or beside the binary), or set
+    WINLESS_HTML.  sshw uploads its own copy when the host's winless cannot find a page.
   - "I have none for Linux aarch64": see "What it needs" above for adding a binary for that platform.
   - A window you opened by hand says "forbidden: missing or wrong secret": use the address winless printed. It ends in ?t=SECRET, which
     is what lets the page in. (The secret is also in ~/.cache/winless/ports/PORT.)

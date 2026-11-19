@@ -418,7 +418,9 @@ Server port.
 Path of the browser executable used for the window.
 .TP
 .B WINLESS_HTML
-Alternate viewer page.
+Alternate viewer page.  Without it winless looks for viewer.html in the directory it was configured to install into, beside the executable,
+in ../share/winless beside the executable, and in $XDG_DATA_HOME/winless or ~/.local/share/winless, so a copied binary still finds its page.
+If there is none, a command that needs a window says where it looked and opens nothing.  \fBwinless \-\-features\fR lists \fBviewer\fR when the page is found.
 .TP
 .B WINLESS_PROFILE
 Windows path of the browser profile directory used for the window (default: %LOCALAPPDATA%\\winless\\profile). A dedicated profile makes the browser start a separate process, which is what makes the full-screen and window-size flags take effect when Edge is already running. Set it to the empty string to use the browser's normal profile.

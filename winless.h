@@ -104,7 +104,8 @@ int server_run(int port, double idle_secs);              /* serve until stopped 
 /* ---- client.c ---- */
 int client_main(int port, int explicit_port, int argc, char **argv);   /* the CLI commands; explicit_port: --port or $WINLESS_PORT was given */
 int server_alive(int port);
-const char *viewer_html_path(void);
+const char *viewer_html_path(void);                                    /* the page, or "viewer.html" when there is none */
+const char *viewer_html_find(char *tried, size_t tn);                  /* the page, or NULL; TRIED receives the places looked at */
 int open_url_window(const char *url, int windowed);                    /* a chromeless browser window on URL */
 int free_local_port(void);                                             /* a currently unused loopback port, or 0 */
 

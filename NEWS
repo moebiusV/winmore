@@ -1,6 +1,9 @@
 winless NEWS -- history of user-visible changes
 
 * Unreleased
+  A winless copied to another machine or prefix finds viewer.html (beside the binary, ../share/winless, or the user's data directory) instead of opening a
+  window that shows "cannot read viewer.html"; with no page, `winless ask` and `open` say where they looked and open nothing.  sshw passes over a host winless
+  that cannot find its page (`--features` now lists `viewer`) and removes the session's bell socket on the host when the session ends.
   Question forms: `winless ask FORM.json [--wait]` opens a form of radio buttons, checkboxes, free text, scales and notes (each question may have a comment box and
   may be required); the server keeps the answers as they are filled in, `winless answers [--wait]` prints them as JSON, and `ask --wait` returns them when the
   form is submitted (exit 0) or cancelled (3).  Keys: j k, 1-9, Space, i, s, q q.  See QUESTION FORMS in winless(1) and examples/questionnaire.json.

@@ -1,3 +1,13 @@
+2026-11-19  David Walther
+
+	* util.c: viewer_html_find (viewer_html_path uses it): $WINLESS_HTML, PKGDATADIR, beside the executable, ../share/winless beside it, then the user's data
+	  directory; a static binary built here and copied to another machine used to look only in this machine's PKGDATADIR and served "cannot read viewer.html".
+	* client.c: ensure_window refuses to open a window when there is no page (names the places looked at); the "did not connect" message no longer blames
+	  Windows when the window was asked for through the sshw bell.  server.c: the 500 names the places.
+	* main.c: --features lists `viewer` when the page is found.  remote.c: the host probe needs bell and viewer, else sshw uploads its own winless;
+	  the session's random bell socket on the host is removed when the session ends.
+	* tests: test_unit viewer_page_lookup; test_remote a_host_winless_that_cannot_find_its_page_is_passed_over.  winless.1, sshw.1, README.md, NEWS.
+
 2026-11-18  ask / answers: a question form window (radio, checkbox, text, scale, note; required; comment boxes), server-held answers, submit / cancel events,
 	`ask --wait` prints the answers (exit 0 submitted, 3 cancelled, 1 closed).  Form validation names the faulty question.  Tests: test_server, test_cli.
 

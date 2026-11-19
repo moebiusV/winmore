@@ -90,7 +90,7 @@ connected the last one to connect wins.  Only the same account can use it.
 On connecting,
 .B sshw
 asks the host what it is (uname \-sm) and whether a login shell there already finds a winless that knows about this (winless \-\-features
-prints "bell"). If not, it uploads its own: a static binary built for that platform, and viewer.html, into
+prints "bell" and "viewer", the second meaning it can find its page). If not, it uploads its own: a static binary built for that platform, and viewer.html, into
 ~/.cache/winless/remote/HASH/ on the host (once; later sessions find them there), and puts that directory first on the PATH of the
 shell it starts. The bytes travel through an ssh exec channel without a terminal, which is 8-bit clean, and the uploaded program is run
 once on the host to prove it works there.

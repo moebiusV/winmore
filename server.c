@@ -252,7 +252,11 @@ static void h_events(conn *c) {
 static void h_index(conn *c) {
     size_t len;
     char *html = read_file(viewer_html_path(), &len);
-    if (!html) { respond_err(c, 500, "cannot read viewer.html (set WINLESS_HTML)"); return; }
+    if (!html) {
+        char tried[2048], msg[2200]; viewer_html_find(tried, sizeof tried);
+        snprintf(msg, sizeof msg, "cannot read viewer.html (looked in: %s; set WINLESS_HTML)", tried);
+        respond_err(c, 500, msg); return;
+    }
     respond(c, 200, "text/html; charset=utf-8", html, len);
     free(html);
 }

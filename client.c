@@ -228,7 +228,15 @@ static int ring_bell(int port, int windowed) {
 
 static int ensure_window(int port, int windowed) {
     if (status_num(port, "clients") > 0) return 1;
-    if (bell_available()) { if (!ring_bell(port, windowed)) return 0; }
+    {
+        char tried[2048];
+        if (!viewer_html_find(tried, sizeof tried)) {          /* a window would only show an error page */
+            fprintf(stderr, "winless: cannot find viewer.html (looked in: %s); set WINLESS_HTML\n", tried);
+            return 0;
+        }
+    }
+    int via_bell = bell_available();
+    if (via_bell) { if (!ring_bell(port, windowed)) return 0; }
     else if (!open_window(port, windowed)) {
         char tok[96] = ""; winless_port_token(port, tok, sizeof tok);
         if (getenv("SSH_CONNECTION")) fprintf(stderr, "winless: no window can be opened from this ssh session; reconnect with `winless ssh HOST`\n");
@@ -236,7 +244,8 @@ static int ensure_window(int port, int windowed) {
         return 0;
     }
     for (int i = 0; i < 100; i++) { if (status_num(port, "clients") > 0) return 1; msleep(200); }
-    fprintf(stderr, "winless: the window did not connect (is http://localhost:%d/ reachable from Windows?)\n", port);
+    if (via_bell) fprintf(stderr, "winless: the window did not connect (is the sshw session still up, and can the desktop's browser open http://localhost:%d/?)\n", port);
+    else fprintf(stderr, "winless: the window did not connect (is http://localhost:%d/ reachable from Windows?)\n", port);
     return 0;
 }
 
