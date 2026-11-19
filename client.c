@@ -526,11 +526,12 @@ static int cmd_ask(int port, int explicit, int argc, char **argv) {
     json_free(form);
     /* who is asking: kept with the questions and the answers */
     { char host[256] = "", cwd[1024] = ""; if (gethostname(host, sizeof host - 1)) host[0] = 0; if (!getcwd(cwd, sizeof cwd)) cwd[0] = 0;
-      const char *user = getenv("USER"), *who = getenv("WINLESS_ASKED_BY");
+      const char *user = getenv("USER"), *who = getenv("WINLESS_ASKED_BY"), *sess = getenv("CLAUDE_CODE_SESSION_ID");
       sb_puts(&b, ",\"context\":{\"host\":"); json_put_string(&b, host, strlen(host));
       sb_puts(&b, ",\"cwd\":"); json_put_string(&b, cwd, strlen(cwd));
       sb_puts(&b, ",\"user\":"); json_put_string(&b, user ? user : "", user ? strlen(user) : 0);
       if (who) { sb_puts(&b, ",\"asked_by\":"); json_put_string(&b, who, strlen(who)); }
+      if (sess && *sess) { sb_puts(&b, ",\"session_id\":"); json_put_string(&b, sess, strlen(sess)); }      /* the Claude Code session that asks: chronicle links the form to its messages */
       sb_printf(&b, ",\"pid\":%d}", (int)getpid()); }
     sb_puts(&b, ",\"settings\":{");
     int first = 1;
@@ -538,13 +539,14 @@ static int cmd_ask(int port, int explicit, int argc, char **argv) {
     if (font) { if (!first) sb_putc(&b, ','); sb_puts(&b, "\"font\":"); json_put_string(&b, font, strlen(font)); first = 0; }
     if (size > 0) { if (!first) sb_putc(&b, ','); sb_printf(&b, "\"size\":%ld", size); }
     sb_puts(&b, "}}");
-    char *resp = NULL;
+    char *resp = NULL, formid[40] = "";
     if (send_cmd(port, &b, &resp)) return 1;
     { jv *lj = json_parse(resp ? resp : "", resp ? strlen(resp) : 0); free(resp);
       if (!lj || !json_getbool(lj, "ok", 0)) { const char *e = lj ? json_gets(lj, "error", NULL) : NULL; fprintf(stderr, "winless ask: %s\n", e ? e : "refused"); json_free(lj); return 1; }
+      snprintf(formid, sizeof formid, "%s", json_gets(lj, "id", NULL) ? json_gets(lj, "id", NULL) : "");
       json_free(lj); }
     if (!nowin) ensure_window(port, windowed);
-    if (fresh) { fprintf(wait ? stderr : stdout, "opened on port %d\n", port); fflush(NULL); }
+    if (fresh) { fprintf(wait ? stderr : stdout, "opened on port %d, form %s\n", port, formid); fflush(NULL); }
     if (!wait) return 0;
     if (answers_wait(port, since, 86400.0) < 0) { fprintf(stderr, "winless ask: no answer from the form\n"); return 1; }
     int st = 0;
