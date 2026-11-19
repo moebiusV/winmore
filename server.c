@@ -1075,12 +1075,12 @@ static void form_command(const jv *v, sb_t *r) {
     free(H.text); H.text = xstrdup(""); H.textlen = 0; H.version++; free(H.path); H.path = NULL; undo_clear();
     apply_settings(json_get(v, "settings"));
     sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"form\"}"); broadcast(b.s, b.len); sb_free(&b);
-    sb_puts(r, "{\"ok\":true}");
+    sb_puts(r, "{\"ok\":true,\"id\":"); json_put_string(r, H.formid ? H.formid : "", H.formid ? strlen(H.formid) : 0); sb_putc(r, '}');
 }
 
 static void answers_command(sb_t *r) {
     static const char *names[] = { "none", "open", "submitted", "cancelled", "closed" };
-    sb_printf(r, "{\"ok\":true,\"state\":\"%s\",\"answers\":%s,\"record\":", names[H.formstate >= 0 && H.formstate <= 4 ? H.formstate : 0], H.answers ? H.answers : "{}");
+    sb_printf(r, "{\"ok\":true,\"id\":\"%s\",\"state\":\"%s\",\"answers\":%s,\"record\":", H.formid ? H.formid : "", names[H.formstate >= 0 && H.formstate <= 4 ? H.formstate : 0], H.answers ? H.answers : "{}");
     put_opt_string(r, H.form_record_msg); sb_putc(r, '}');
 }
 

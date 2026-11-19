@@ -36,7 +36,7 @@ On another machine the person must be connected with
 .BR sshw (1)
 (one command from their desktop: Bsshw HOSTR); winless then opens its windows on their desktop.  If winless says no window can be opened, the person has no
 .B sshw
-session to this host.  Every form that ends, with its questions and the answers, is also kept in the chronicle archive when
+session to this host.  Every form that ends, with its questions and the answers, is also kept in the chronicle archive (in the database, as a thread with the questions and the answers; the thread is linked to the Claude Code message that asked it and the one that carried the answers back, through the form's id, which \fBask\fR prints and the answers JSON repeats) when
 .BR chronicle (1)
 is installed (a thread of the platform winless; see Bchronicle record\-formR), so earlier questions and answers can be found again with Bchronicle index \-p winlessR.
 .SH COMMANDS
