@@ -31,6 +31,8 @@ Source: https://github.com/moebiusV/winless   This page: https://moebiusv.github
 Question forms
 --------------
 
+For programs and AI assistants on a host: `winless ask FORM.json --wait` is how to put questions to the person at the desktop and get answers back as JSON (see `man winless`, "TALKING TO THE PERSON AT THE SCREEN"). Every form with its answers is also kept in the chronicle archive.
+
     winless ask questionnaire.json --wait     # a form window; prints the answers as JSON when you submit
 
 `ask` reads a JSON file of questions (radio buttons, checkboxes, free text, 1-5 scales, notes; any question can be required or carry a comment box)

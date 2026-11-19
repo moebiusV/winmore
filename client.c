@@ -481,7 +481,7 @@ static int print_answers(int port, int *state_out) {
     jv *j = json_parse(resp ? resp : "", resp ? strlen(resp) : 0);
     if (!j || !json_getbool(j, "ok", 0)) { fprintf(stderr, "winless answers: %s\n", resp ? resp : "no answer"); free(resp); json_free(j); return 1; }
     const char *st = json_gets(j, "state", NULL);
-    if (state_out) *state_out = !st ? 0 : !strcmp(st, "submitted") ? 2 : !strcmp(st, "cancelled") ? 3 : !strcmp(st, "open") ? 1 : 0;
+    if (state_out) *state_out = !st ? 0 : !strcmp(st, "submitted") ? 2 : !strcmp(st, "cancelled") ? 3 : !strcmp(st, "open") ? 1 : !strcmp(st, "closed") ? 4 : 0;
     sb_t o; sb_init(&o); json_write(&o, j); puts(o.s); sb_free(&o); free(resp); json_free(j);
     return 0;
 }
@@ -524,6 +524,14 @@ static int cmd_ask(int port, int explicit, int argc, char **argv) {
     sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"form\",\"form\":");
     { sb_t f; sb_init(&f); json_write(&f, form); sb_put(&b, f.s, f.len); sb_free(&f); }
     json_free(form);
+    /* who is asking: kept with the questions and the answers */
+    { char host[256] = "", cwd[1024] = ""; if (gethostname(host, sizeof host - 1)) host[0] = 0; if (!getcwd(cwd, sizeof cwd)) cwd[0] = 0;
+      const char *user = getenv("USER"), *who = getenv("WINLESS_ASKED_BY");
+      sb_puts(&b, ",\"context\":{\"host\":"); json_put_string(&b, host, strlen(host));
+      sb_puts(&b, ",\"cwd\":"); json_put_string(&b, cwd, strlen(cwd));
+      sb_puts(&b, ",\"user\":"); json_put_string(&b, user ? user : "", user ? strlen(user) : 0);
+      if (who) { sb_puts(&b, ",\"asked_by\":"); json_put_string(&b, who, strlen(who)); }
+      sb_printf(&b, ",\"pid\":%d}", (int)getpid()); }
     sb_puts(&b, ",\"settings\":{");
     int first = 1;
     if (theme) { sb_puts(&b, "\"theme\":"); json_put_string(&b, theme, strlen(theme)); first = 0; }

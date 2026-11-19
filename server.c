@@ -51,7 +51,8 @@ static struct {
     char *search; long top;
     char *view; size_t viewlen;
     long seq; char *last_event;
-    char *form, *answers; int formstate;               /* `ask FORM`: the question form (JSON), the answers so far (JSON object), 0 none / 1 open / 2 submitted / 3 cancelled */
+    char *formid, *formctx, *form_asked, *form_record_msg; int form_logged;   /* a form's id, who asked (JSON object), when, and what recording it said */
+    char *form, *answers; int formstate;               /* `ask FORM`: the question form (JSON), the answers so far (JSON object), 0 none / 1 open / 2 submitted / 3 cancelled / 4 window closed first */
     char *path; long long mtime; long saved_depth;     /* the file being edited, its mtime when read, undo depth at the last write */
 } H;
 
@@ -59,6 +60,7 @@ static int is_dirty(void);
 static size_t nundo_get(void);
 static long long file_mtime_ns(const char *path);
 static void undo_clear(void);
+static void form_record(const char *state);
 
 static conn **conns;
 static size_t nconns, capconns;
@@ -267,9 +269,11 @@ static void h_event(conn *c, const char *body, size_t blen) {
         if (a && a->t == J_OBJ && H.formstate == 1) { sb_t sa; sb_init(&sa); json_write(&sa, a); free(H.answers); H.answers = sb_detach(&sa, NULL); }
         if (H.formstate == 1 && (!strcmp(t, "submit") || !strcmp(t, "cancel"))) {
             H.formstate = !strcmp(t, "submit") ? 2 : 3;
+            form_record(H.formstate == 2 ? "submitted" : "cancelled");
             H.seq++; free(H.last_event); H.last_event = xstrdup(t);
         }
     } else if (t && (!strcmp(t, "quit") || !strcmp(t, "closed"))) {
+        if (H.form && H.formstate == 1) { H.formstate = 4; form_record("closed"); }       /* the window went away with the form unanswered: keep what was asked and answered so far */
         H.seq++; free(H.last_event); H.last_event = xstrdup(t);
         if (!strcmp(t, "quit") && g_idle_secs > 0) g_quit_at = now_monotonic() + 2.0;       /* quitting ends the window's server; unsaved edits are discarded, as when quitting vim */
     }
@@ -1017,6 +1021,45 @@ static const char *form_validate(const jv *f) {
     return NULL;
 }
 
+static void iso_now(char *buf, size_t n) {
+    time_t t = time(NULL); struct tm tm; gmtime_r(&t, &tm);
+    strftime(buf, n, "%Y-%m-%dT%H:%M:%S.000Z", &tm);
+}
+
+/* When a form ends (submitted, cancelled, or its window closed) the questions and the answers are kept: always in forms.jsonl in winless's data directory, and
+ * through a recorder: $WINLESS_FORM_RECORDER if set, else `chronicle record-form` if chronicle is installed (it files them as a thread of the platform winless in the
+ * conversation archive, found by index, view and search, and carried by sync).  Best effort: a failure is reported in the answers ("record") but changes nothing. */
+static void form_record(const char *state) {
+    if (!H.form || H.form_logged) return;
+    H.form_logged = 1;
+    char now[40]; iso_now(now, sizeof now);
+    sb_t j; sb_init(&j);
+    sb_puts(&j, "{\"id\":"); json_put_string(&j, H.formid ? H.formid : "", H.formid ? strlen(H.formid) : 0);
+    sb_puts(&j, ",\"state\":"); json_put_string(&j, state, strlen(state));
+    sb_puts(&j, ",\"asked_at\":"); json_put_string(&j, H.form_asked ? H.form_asked : now, strlen(H.form_asked ? H.form_asked : now));
+    sb_puts(&j, ",\"finished_at\":"); json_put_string(&j, now, strlen(now));
+    sb_puts(&j, ",\"form\":"); sb_puts(&j, H.form);
+    sb_puts(&j, ",\"answers\":"); sb_puts(&j, H.answers ? H.answers : "{}");
+    sb_puts(&j, ",\"context\":"); sb_puts(&j, H.formctx ? H.formctx : "{}");
+    sb_puts(&j, "}");
+    sb_t msg; sb_init(&msg);
+    char dir[512]; winless_data_dir(dir, sizeof dir);
+    char file[600]; snprintf(file, sizeof file, "%s/forms.jsonl", dir);
+    FILE *fp = fopen(file, "a");
+    if (fp) { fwrite(j.s, 1, j.len, fp); fputc('\n', fp); fclose(fp); sb_printf(&msg, "kept in %s", file); }
+    else sb_puts(&msg, "could not write forms.jsonl");
+    const char *rec = getenv("WINLESS_FORM_RECORDER");
+    const char *cmd = (rec && *rec) ? rec : "command -v chronicle >/dev/null 2>&1 && chronicle record-form";
+    sb_t out, er; sb_init(&out); sb_init(&er); int st = 0;
+    const char *err = run_filter(cmd, NULL, j.s, j.len, 30, &out, &er, &st);
+    if (err) sb_printf(&msg, "; recorder: %s", err);
+    else if (st == 0 && out.len) { while (out.len && (out.s[out.len - 1] == '\n')) out.s[--out.len] = 0; sb_printf(&msg, "; %s", out.s); }
+    else if (st == 1 && !er.len && !(rec && *rec)) sb_puts(&msg, "; chronicle is not installed here: not filed in the archive");
+    else if (st != 0) { while (er.len && er.s[er.len - 1] == '\n') er.s[--er.len] = 0; sb_printf(&msg, "; recorder failed (exit %d)%s%.200s", st, er.len ? ": " : "", er.s); }
+    free(H.form_record_msg); H.form_record_msg = sb_detach(&msg, NULL);
+    sb_free(&out); sb_free(&er); sb_free(&j);
+}
+
 static void form_command(const jv *v, sb_t *r) {
     const jv *f = json_get(v, "form");
     const char *err = form_validate(f);
@@ -1024,7 +1067,10 @@ static void form_command(const jv *v, sb_t *r) {
     sb_t sf; sb_init(&sf); json_write(&sf, f);
     free(H.form); H.form = sb_detach(&sf, NULL);
     free(H.answers); H.answers = xstrdup("{}");
-    H.formstate = 1;
+    H.formstate = 1; H.form_logged = 0;
+    { char tok[65]; if (token_make(tok, sizeof tok)) { free(H.formid); H.formid = xstrndup(tok, 16); } char now[40]; iso_now(now, sizeof now); free(H.form_asked); H.form_asked = xstrdup(now); }
+    { const jv *cx = json_get(v, "context"); free(H.formctx); H.formctx = NULL; if (cx && cx->t == J_OBJ) { sb_t sc; sb_init(&sc); json_write(&sc, cx); H.formctx = sb_detach(&sc, NULL); } }
+    free(H.form_record_msg); H.form_record_msg = NULL;
     { const char *t = json_gets(f, "title", NULL); free(H.name); H.name = xstrdup(t ? t : "Questions"); }
     free(H.text); H.text = xstrdup(""); H.textlen = 0; H.version++; free(H.path); H.path = NULL; undo_clear();
     apply_settings(json_get(v, "settings"));
@@ -1033,8 +1079,9 @@ static void form_command(const jv *v, sb_t *r) {
 }
 
 static void answers_command(sb_t *r) {
-    static const char *names[] = { "none", "open", "submitted", "cancelled" };
-    sb_printf(r, "{\"ok\":true,\"state\":\"%s\",\"answers\":%s}", names[H.formstate & 3], H.answers ? H.answers : "{}");
+    static const char *names[] = { "none", "open", "submitted", "cancelled", "closed" };
+    sb_printf(r, "{\"ok\":true,\"state\":\"%s\",\"answers\":%s,\"record\":", names[H.formstate >= 0 && H.formstate <= 4 ? H.formstate : 0], H.answers ? H.answers : "{}");
+    put_opt_string(r, H.form_record_msg); sb_putc(r, '}');
 }
 
 static void edit_command(const char *cmd, const jv *v, sb_t *r) {

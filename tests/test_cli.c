@@ -190,7 +190,7 @@ static void t_ask_wait_exits_3_when_cancelled_and_1_when_the_window_closes(void)
     pid = cli_spawn((char *const[]){ "ask", "--no-window", "--wait", f, NULL }, &fd);
     msleep(600);
     json_free(post_json("/event", "{\"type\":\"closed\"}"));
-    r = cli_finish(pid, fd, 10); CHECK_INT(r.code, 1); CHECK_CONTAINS(r.out, "\"state\":\"open\""); free(r.out);
+    r = cli_finish(pid, fd, 10); CHECK_INT(r.code, 1); CHECK_CONTAINS(r.out, "\"state\":\"closed\""); free(r.out);
 
 }
 

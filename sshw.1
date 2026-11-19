@@ -8,6 +8,11 @@ sshw \- ssh, with winless working on the remote host
 .B winless ssh
 [\fIssh-options\fR] \fIhost\fR [\fIcommand\fR]
 .SH DESCRIPTION
+The person at the desktop runs
+.B sshw HOST
+and leaves that session connected; a program on HOST, including an AI assistant running there, can then open windows on the desktop with
+.B winless\ (to show text, or to ask the person questions with \fBwinless ask\fR; see winless(1)).
+.PP
 .B sshw
 is
 .BR ssh (1)

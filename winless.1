@@ -1,10 +1,13 @@
 .TH WINLESS 1 "November 2026" "winless 0.2.0" "User Commands"
 .SH NAME
-winless \- a less-style viewer in its own window, drivable from the shell
+winless \- a window on the person's screen: a less-style viewer, a mail-style folder browser, an annotator, and a question form; drivable from the shell
 .SH SYNOPSIS
 .B winless
 [\fB\-\-port\fR \fIN\fR]
 \fICOMMAND\fR [\fIARGS\fR]
+.br
+.B winless ask
+[\fB\-\-wait\fR] \fIFORM.json\fR
 .SH DESCRIPTION
 .B winless
 shows a text file in a chromeless browser window (full screen by default) with the keys of
@@ -13,6 +16,29 @@ and lets scripts drive it. Under WSL the window opens on the Windows desktop (Mi
 A small built-in HTTP server (one thread, started on demand; default port 8777); the viewer page receives commands
 from it over Server-Sent Events and posts its state and key presses back, so a program can also read where the
 person is reading. Right-to-left text such as Hebrew is laid out with the browser's bidirectional text support.
+.SH TALKING TO THE PERSON AT THE SCREEN
+A program, or an AI assistant such as Claude Code, that needs something from the person at the desk can use winless instead of printing to a terminal nobody is watching.
+.TP
+.B To ask questions and get answers
+.B winless ask FORM.json \-\-wait
+opens a form of radio buttons, checkboxes, free text, scales and notes (QUESTION FORMS), and prints the answers as JSON when the person submits.  Use it for decisions with a few choices, for feedback
+on work (a comment box can go under any question) and for anything that would otherwise be several rounds of typed questions.  Exit status 0 = submitted, 3 = cancelled, 1 = the window closed.
+.TP
+.B To show something
+.B winless open FILE
+shows a file or standard input (\-M renders markdown); the person scrolls, searches and, with
+.BR n ,
+annotates a selection with a note; Bwinless annotationsR and Bwinless reviseR read the notes back.
+.B winless open \-\-stream
+and B\-\-sourceR give the folder / thread views of a list, as chronicle uses them.
+.PP
+On another machine the person must be connected with
+.BR sshw (1)
+(one command from their desktop: Bsshw HOSTR); winless then opens its windows on their desktop.  If winless says no window can be opened, the person has no
+.B sshw
+session to this host.  Every form that ends, with its questions and the answers, is also kept in the chronicle archive when
+.BR chronicle (1)
+is installed (a thread of the platform winless; see Bchronicle record\-formR), so earlier questions and answers can be found again with Bchronicle index \-p winlessR.
 .SH COMMANDS
 .TP
 .BI open " " [FILE|\-]

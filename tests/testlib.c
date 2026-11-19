@@ -105,6 +105,7 @@ static void init_common(void) {
     unsetenv("XDG_CACHE_HOME");
     unsetenv("XDG_DATA_HOME");
     unsetenv("WINLESS_PORT");
+    setenv("WINLESS_FORM_RECORDER", "cat >> \"$HOME/recorded-forms.jsonl\"", 1);      /* a form that ends is passed to this (not to a real chronicle) */
     unsetenv("WINLESS_BROWSER");
     { char dp[16]; snprintf(dp, sizeof dp, "%d", free_port()); setenv("WINLESS_DEFAULT_PORT", dp, 1); }   /* tests never look at the real port 8777 */
 }

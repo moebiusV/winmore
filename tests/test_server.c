@@ -372,6 +372,13 @@ static void t_a_form_is_stored_answered_and_submitted(void) {
     CHECK_STR(json_gets(j, "event", NULL), "submit"); CHECK_INT(json_getbool(j, "timeout", 1), 0); json_free(j);
     j = post_json("/cmd", "{\"cmd\":\"answers\"}");
     CHECK_STR(json_gets(j, "state", NULL), "submitted");
+    CHECK_CONTAINS(json_gets(j, "record", NULL) ? json_gets(j, "record", NULL) : "", "kept in");
+    { char path2[600]; snprintf(path2, sizeof path2, "%s/recorded-forms.jsonl", getenv("HOME"));            /* the recorder got the form, the answers, who asked and the state */
+      size_t rl = 0; char *rec = read_file(path2, &rl);
+      CHECK(rec != NULL);
+      if (rec) { CHECK_CONTAINS(rec, "\"state\":\"submitted\""); CHECK_CONTAINS(rec, "\"title\":\"Review\""); CHECK_CONTAINS(rec, "\"other\":\"teal\""); CHECK_CONTAINS(rec, "\"asked_at\""); free(rec); }
+      snprintf(path2, sizeof path2, "%s/.local/share/winless/forms.jsonl", getenv("HOME"));                    /* and winless kept its own copy */
+      rec = read_file(path2, &rl); CHECK(rec != NULL); free(rec); }
     const jv *a = json_get(j, "answers");
     CHECK_STR(json_gets(json_get(a, "color"), "other", NULL), "teal");
     CHECK_INT(json_get(json_get(a, "tags"), "value")->n, 2);
