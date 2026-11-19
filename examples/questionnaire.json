@@ -1,0 +1,8 @@
+{"title":"Feedback on the lunar widget","intro":"Please look at the widget on your phone and answer. Nothing leaves this window until you submit.",
+ "questions":[
+  {"type":"note","text":"The dateline","heading":true},
+  {"id":"fit","type":"radio","prompt":"Does every line fit inside the widget?","options":["Yes, all calendars","Mostly","No"],"required":true,"comment":true},
+  {"id":"cals","type":"checkbox","prompt":"Which calendars look wrong?","options":["Hebrew","Jewish","Samaritan","Muslim","Julian","Indian","Chinese"],"other":true},
+  {"id":"size","type":"scale","prompt":"How readable is the second line?","min":1,"max":5,"labels":["unreadable","perfect"]},
+  {"id":"say","type":"text","prompt":"Anything else?","placeholder":"free text"}
+ ]}

@@ -95,6 +95,37 @@
   #help b { color:#e0b050; } #help td { padding:1px 18px 1px 0; vertical-align:top; }
   #flash { position:absolute; right:14px; top:8px; background:var(--bar); color:var(--fg); padding:4px 10px;
            border-radius:4px; font:13px var(--font); opacity:0; transition:opacity .25s; pointer-events:none; }
+  /* the question form (winless ask): radio buttons, checkboxes, text, scales, notes */
+  #form { display:none; }
+  body.formmode #view, body.formmode #measure, body.formmode #bar, body.formmode #hints, body.formmode #panel, body.formmode #help { display:none !important; }
+  body.formmode #form { display:block; position:absolute; inset:0; overflow:auto; padding:22px 28px 60px; font:16px/1.5 var(--font, system-ui); box-sizing:border-box; }
+  #form .f-wrap { max-width:46em; margin:0 auto; }
+  #form .f-title { font-size:1.55em; font-weight:700; margin:.1em 0 .3em; }
+  #form .f-intro { color:var(--dim); white-space:pre-wrap; margin-bottom:1.2em; }
+  #form .f-q { border-left:3px solid transparent; padding:.5em .8em .7em 1em; margin:.2em 0 .9em; border-radius:3px; }
+  #form .f-q.cur { border-left-color:var(--vcur, #e6c36a); background:color-mix(in srgb, var(--sel, #274a73) 22%, var(--bg)); }
+  #form .f-q.f-missing { border-left-color:#e06c75; }
+  #form .f-prompt { font-weight:600; }
+  #form .f-num { color:var(--dim); margin-right:.6ch; }
+  #form .f-req { color:#e06c75; margin-left:.4ch; }
+  #form .f-help { color:var(--dim); font-size:.9em; margin:.1em 0 .4em; white-space:pre-wrap; }
+  #form .f-note { white-space:pre-wrap; padding:.3em 1em; color:var(--fg); }
+  #form .f-note.f-h { font-size:1.15em; font-weight:700; }
+  #form label.f-opt { display:flex; align-items:baseline; gap:.7ch; padding:.18em .3em; border-radius:3px; cursor:pointer; }
+  #form label.f-opt:hover { background:color-mix(in srgb, var(--bar) 70%, var(--bg)); }
+  #form .f-key { color:var(--dim); min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; }
+  #form input[type=radio], #form input[type=checkbox] { transform:scale(1.15); margin:0 .2ch; accent-color:var(--vcur, #e6c36a); }
+  #form textarea, #form input[type=text] { background:var(--bg); color:var(--fg); border:1px solid var(--dim); border-radius:3px; padding:.4em .55em; font:inherit; box-sizing:border-box; width:100%; }
+  #form textarea { min-height:5.2em; resize:vertical; } #form textarea.f-comment { min-height:2.9em; margin-top:.5em; font-size:.92em; }
+  #form input.f-otherin { width:24em; max-width:60%; padding:.15em .4em; margin-left:.5ch; }
+  #form .f-scale { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.2em .6ch; }
+  #form .f-scale label.f-opt { flex-direction:column; align-items:center; padding:.2em .5em; } #form .f-scale .f-end { color:var(--dim); font-size:.85em; padding:0 .6ch; align-self:center; }
+  #form .f-bar { position:sticky; bottom:0; background:var(--bg); border-top:1px solid var(--bar); padding:.7em 0 .3em; margin-top:1.4em; display:flex; gap:1ch; align-items:center; flex-wrap:wrap; }
+  #form button { background:var(--bar); color:var(--fg); border:1px solid var(--dim); border-radius:4px; padding:.4em 1.2em; font:inherit; cursor:pointer; }
+  #form button.f-go { background:var(--vcur, #e6c36a); color:#000; border-color:var(--vcur, #e6c36a); font-weight:600; }
+  #form .f-msg { color:var(--dim); font-size:.9em; flex:1; } #form .f-done { color:#7ec07e; font-weight:700; }
+  #form .f-keys { color:var(--dim); font-size:.82em; margin-top:.6em; }
+  #form.f-locked input, #form.f-locked textarea { opacity:.65; }
 </style>
 </head>
 <body>
@@ -102,6 +133,7 @@
 <div id="measure"></div>
 <div id="help"></div>
 <div id="flash"></div>
+<div id="form"></div>
 <div id="panel"><div class="title" id="ptitle"></div><textarea id="ptxt" spellcheck="false"></textarea></div>
 <div id="hints"></div>
 <div id="bar"><span class="mode" id="bmode"></span><span class="name" id="bname"></span><span class="pos" id="bpos"></span><span class="srch" id="bsrch"></span>
@@ -1573,6 +1605,7 @@ function handleKey(k, e) {
   return true;
 }
 document.addEventListener("keydown", e => {
+  if (F.on) { formKey(e); return; }
   if (S.prompt || S.panel) return;
   if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { setFont(null, parseInt(getComputedStyle(document.documentElement).getPropertyValue("--size")) + 1); e.preventDefault(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key === "-") { setFont(null, parseInt(getComputedStyle(document.documentElement).getPropertyValue("--size")) - 1); e.preventDefault(); return; }
@@ -1606,15 +1639,126 @@ function geom() {                   // where things actually are on screen (for 
            mode: $("bmode").textContent, detail: $("bsrch").textContent };
 }
 function sendState() {
-  post({ type: "state", name: S.name, err: S.err || null, dirty: S.dirty, undo: S.undo, panel: !!S.panel, geom: geom(), vis: S.vis ? { mode: S.vis.mode, ar: S.vis.ar, ac: S.vis.ac } : null, cur: S.cur, op: S.op, off: Math.round(S.off), top: S.top + 1, bottom: S.bottom + 1, total: total(), atEnd: S.atEnd,
+  post({ type: "state", form: F.on ? { state: F.state, answers: collect(), missing: formMissing().length, title: F.form && F.form.title || "" } : null, name: S.name, err: S.err || null, dirty: S.dirty, undo: S.undo, panel: !!S.panel, geom: geom(), vis: S.vis ? { mode: S.vis.mode, ar: S.vis.ar, ac: S.vis.ac } : null, cur: S.cur, op: S.op, off: Math.round(S.off), top: S.top + 1, bottom: S.bottom + 1, total: total(), atEnd: S.atEnd,
          search: S.search ? S.search.src : null, matchLines: S.matchLines.length, curLine: S.curLine + 1,
          numbers: S.numbers, wrap: S.wrap, theme: document.documentElement.classList.contains("light") ? "light" : "dark",
          width: view.clientWidth, height: view.clientHeight,
          visible: Array.from(view.children).map(c => c.textContent.replace(/^\d+/, "").slice(0, 2000)).slice(0, 80) });
 }
+// ---- the question form (winless ask): the server holds the form and the answers; the page draws it and reports every change ----
+const F = { on: false, form: null, state: 0, qs: [], cur: 0, timer: null, armed: 0 };
+function fEsc(t) { return String(t === undefined || t === null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function fOpts(q) { return (q.options || []).map(o => typeof o === "string" ? { value: o, label: o } : { value: o.value, label: o.label === undefined ? o.value : o.label, help: o.help }); }
+function hideForm() { if (!F.on) return; F.on = false; document.body.classList.remove("formmode"); $("form").innerHTML = ""; }
+function showForm(j) {
+  F.on = true; F.form = j.form; F.state = j.formstate || 1; F.qs = []; F.cur = 0;
+  document.body.classList.add("formmode"); buildForm(); fillForm(j.answers || {});
+  if (F.state !== 1) lockForm(F.state === 2 ? "Submitted. Thank you; you can close this window (q)." : "Cancelled. You can close this window (q).");
+  else { const first = F.qs.find(q => q.type !== "note"); if (first) setCur(first); }
+}
+function buildForm() {
+  const f = F.form; let h = '<div class="f-wrap"><div class="f-title">' + fEsc(f.title || "Questions") + "</div>";
+  if (f.intro) h += '<div class="f-intro">' + fEsc(f.intro) + "</div>";
+  let n = 0;
+  (f.questions || []).forEach((q, i) => {
+    if (q.type === "note") { h += '<div class="f-note' + (q.heading ? " f-h" : "") + '">' + fEsc(q.text || q.prompt) + "</div>"; F.qs.push({ type: "note", q }); return; }
+    n++; const id = "f" + i;
+    h += '<div class="f-q" data-i="' + F.qs.length + '"><div class="f-prompt"><span class="f-num">' + n + ".</span>" + fEsc(q.prompt) + (q.required ? '<span class="f-req">*</span>' : "") + "</div>";
+    if (q.help) h += '<div class="f-help">' + fEsc(q.help) + "</div>";
+    if (q.type === "radio" || q.type === "checkbox") {
+      const kind = q.type;
+      fOpts(q).forEach((o, k) => { h += '<label class="f-opt"><input type="' + kind + '" name="' + id + '" value="' + fEsc(o.value) + '"><span class="f-key">' + (k < 9 ? k + 1 : k === 9 ? 0 : "") + "</span><span>" + fEsc(o.label) + (o.help ? ' <span class="f-help">' + fEsc(o.help) + "</span>" : "") + "</span></label>"; });
+      if (q.other) h += '<label class="f-opt"><input type="' + kind + '" name="' + id + '" value="__other"><span class="f-key"></span><span>Other: <input type="text" class="f-otherin"></span></label>';
+    } else if (q.type === "scale") {
+      const lo = q.min === undefined ? 1 : q.min, hi = q.max === undefined ? 5 : q.max, lb = q.labels || [];
+      h += '<div class="f-scale">' + (lb[0] ? '<span class="f-end">' + fEsc(lb[0]) + "</span>" : "");
+      for (let v = lo; v <= hi; v++) h += '<label class="f-opt"><input type="radio" name="' + id + '" value="' + v + '"><span class="f-key">' + v + "</span></label>";
+      h += (lb[1] ? '<span class="f-end">' + fEsc(lb[1]) + "</span>" : "") + "</div>";
+    } else if (q.type === "text") {
+      h += q.multiline === false ? '<input type="text" class="f-text" placeholder="' + fEsc(q.placeholder || "") + '">' : '<textarea class="f-text" placeholder="' + fEsc(q.placeholder || "") + '"></textarea>';
+    }
+    if (q.comment) h += '<textarea class="f-comment" placeholder="' + fEsc(typeof q.comment === "string" ? q.comment : "Comment (optional)") + '"></textarea>';
+    h += "</div>"; F.qs.push({ type: q.type, q });
+  });
+  h += '<div class="f-bar"><button class="f-go" id="f-submit">Submit</button><button id="f-cancel">Cancel</button><span class="f-msg" id="f-msg"></span></div>';
+  h += '<div class="f-keys">Keys: Tab / j k move between questions; 1-9 choose an option (or a scale value); Space ticks a box; i or Enter writes in a text box (Esc leaves it); s or Ctrl+Enter submits; q q cancels.</div></div>';
+  $("form").innerHTML = h; $("form").classList.remove("f-locked");
+  const boxes = $("form").querySelectorAll(".f-q"); boxes.forEach(b => { F.qs[+b.dataset.i].el = b; });
+  $("form").oninput = $("form").onchange = formChanged;
+  $("form").onfocusin = e => { const b = e.target.closest && e.target.closest(".f-q"); if (b) setCur(F.qs[+b.dataset.i], true); };
+  $("f-submit").onclick = submitForm; $("f-cancel").onclick = () => cancelForm();
+}
+function setCur(item, noscroll) {
+  F.qs.forEach((x, i) => { if (x.el) x.el.classList.toggle("cur", x === item); if (x === item) F.cur = i; });
+  if (!noscroll && item.el) item.el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function collect() {
+  const out = {};
+  F.qs.forEach(x => {
+    if (x.type === "note" || !x.el) return; const q = x.q, a = {}, box = x.el;
+    const other = () => { const o = box.querySelector(".f-otherin"); return o ? o.value.trim() : ""; };
+    if (x.type === "radio" || x.type === "scale") {
+      const r = box.querySelector("input[type=radio]:checked");
+      if (r) { if (r.value === "__other") { a.value = "other"; a.other = other(); } else a.value = x.type === "scale" ? Number(r.value) : r.value; }
+    } else if (x.type === "checkbox") {
+      const v = []; box.querySelectorAll("input[type=checkbox]:checked").forEach(c => { if (c.value === "__other") { v.push("other"); a.other = other(); } else v.push(c.value); });
+      if (v.length) a.value = v;
+    } else if (x.type === "text") { const t = box.querySelector(".f-text"); if (t && t.value.trim()) a.value = t.value.trim(); }
+    const c = box.querySelector(".f-comment"); if (c && c.value.trim()) a.comment = c.value.trim();
+    if (Object.keys(a).length) out[q.id] = a;
+  });
+  return out;
+}
+function fillForm(ans) {
+  F.qs.forEach(x => {
+    if (x.type === "note" || !x.el) return; const a = ans[x.q.id]; if (!a) return; const box = x.el;
+    const vals = Array.isArray(a.value) ? a.value : (a.value === undefined ? [] : [a.value]);
+    box.querySelectorAll("input[type=radio], input[type=checkbox]").forEach(i => { const v = i.value === "__other" ? "other" : i.value; if (vals.map(String).includes(v)) i.checked = true; });
+    const o = box.querySelector(".f-otherin"); if (o && a.other) o.value = a.other;
+    const t = box.querySelector(".f-text"); if (t && a.value !== undefined) t.value = a.value;
+    const c = box.querySelector(".f-comment"); if (c && a.comment) c.value = a.comment;
+  });
+}
+function formMissing() { const m = []; const ans = collect(); F.qs.forEach(x => { if (x.type !== "note" && x.q.required) { const a = ans[x.q.id]; if (!a || a.value === undefined || a.value === "" || (a.value === "other" && !a.other)) m.push(x); } }); return m; }
+function formChanged() { if (F.state !== 1) return; clearTimeout(F.timer); F.timer = setTimeout(() => { post({ type: "answers", answers: collect() }); sendState(); }, 250); }
+function lockForm(msg) {
+  $("form").classList.add("f-locked"); $("form").querySelectorAll("input, textarea, button").forEach(e => { e.disabled = true; });
+  const m = $("f-msg"); if (m) { m.className = "f-msg f-done"; m.textContent = msg; }
+}
+function submitForm() {
+  if (F.state !== 1) return;
+  const miss = formMissing(); F.qs.forEach(x => { if (x.el) x.el.classList.toggle("f-missing", miss.includes(x)); });
+  if (miss.length) { const m = $("f-msg"); m.textContent = miss.length + " required question" + (miss.length > 1 ? "s" : "") + " still unanswered (marked *)"; setCur(miss[0]); const i = miss[0].el.querySelector("input, textarea"); if (i) i.focus(); return; }
+  clearTimeout(F.timer); post({ type: "submit", answers: collect() }); F.state = 2; lockForm("Submitted. Thank you; you can close this window (q)."); sendState();
+}
+function cancelForm() { if (F.state !== 1) return; clearTimeout(F.timer); post({ type: "cancel", answers: collect() }); F.state = 3; lockForm("Cancelled. You can close this window (q)."); sendState(); }
+function formKey(e) {
+  const t = e.target, inText = t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && t.type === "text"));
+  if (F.state !== 1) { if (!e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "q" || e.key === "Escape" || e.key === "Enter")) { e.preventDefault(); post({ type: "quit" }); closedSent = true; window.close(); } return; }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitForm(); return; }
+  if (e.key === "Escape") { e.preventDefault(); if (inText) t.blur(); return; }
+  if (inText || e.ctrlKey || e.altKey || e.metaKey) return;
+  const k = e.key, qs = F.qs.map((x, i) => [x, i]).filter(p => p[0].type !== "note");
+  const idx = qs.findIndex(p => p[1] === F.cur);
+  const move = d => { const n = qs[Math.max(0, Math.min(qs.length - 1, (idx < 0 ? 0 : idx) + d))]; if (n) setCur(n[0]); };
+  if (k === "j" || k === "n") { e.preventDefault(); move(1); }
+  else if (k === "k" || k === "p") { e.preventDefault(); move(-1); }
+  else if (k === "s") { e.preventDefault(); submitForm(); }
+  else if (k === "q") { e.preventDefault(); const now = Date.now(); if (F.armed && now - F.armed < 3000) cancelForm(); else { F.armed = now; flash("press q again to cancel the form (your answers so far are kept)"); } }
+  else if (k === "i" || k === "Enter") {
+    const it = F.qs[F.cur]; const ta = it && it.el && it.el.querySelector(".f-text, .f-comment"); if (ta) { e.preventDefault(); ta.focus(); }
+  } else if (/^[0-9]$/.test(k)) {
+    const it = F.qs[F.cur]; if (!it || !it.el) return; const n = k === "0" ? 9 : +k - 1;
+    if (it.type === "scale") { const r = it.el.querySelector('input[value="' + k + '"]'); if (r) { e.preventDefault(); r.checked = true; formChanged(); } }
+    else { const ins = it.el.querySelectorAll("input[type=radio], input[type=checkbox]"); const i = ins[n]; if (i) { e.preventDefault(); if (i.type === "checkbox") i.checked = !i.checked; else i.checked = true; formChanged(); } }
+  }
+}
+
 async function loadContent(keep = false) {
   S.back = []; S.fwd = [];           // the server's text was replaced: whatever was open from the list is gone
   const r = await fetch("/content", { cache: "no-store" }); const j = await r.json();
+  if (j.form) { S.name = j.name || ""; document.title = (S.name || "Questions") + " - winless"; if (j.settings) applySettings(j.settings); showForm(j); return; }
+  hideForm();
   S.name = j.name || ""; S.path = j.path || null; S.dirty = !!j.dirty; S.undo = j.undo || 0; S.anns = j.annotations || []; S.nl = /\n$/.test(j.text || "\n");
   S.lines = j.text === "" ? [] : j.text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n"); cpCache.clear();
   if (j.settings) applySettings(j.settings);
@@ -1643,7 +1787,7 @@ function applySettings(s) {
 }
 function onCommand(c) {
   switch (c.cmd) {
-    case "load": loadContent(); break;
+    case "load": case "form": loadContent(); break;
     case "reload": loadContent(true); break;
     case "review": refreshReview(); break;
     case "revise": S.rvElapsed = c.elapsed; setMode(); break;
@@ -1656,7 +1800,7 @@ function onCommand(c) {
     case "unmark": S.marks = []; render(); break;
     case "hl": S.hls.push({ re: makeRe(c.pattern), color: c.color }); render(); break;
     case "unhl": S.hls = []; render(); break;
-    case "key": for (const k of c.keys) { handleKey(k, null); } break;
+    case "key": for (const k of c.keys) { if (F.on) formKey({ key: k, target: document.body, ctrlKey: false, altKey: false, metaKey: false, preventDefault() {} }); else handleKey(k, null); } break;
     case "config": applySettings(c); render(); break;
     case "flash": flash(c.text); break;
     case "close": window.close(); break;

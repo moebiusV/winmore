@@ -345,6 +345,77 @@ static void t_the_secret_file_is_private(void) {
     CHECK_INT(strlen(test_token()), 64);
 }
 
+static const char *FORM_OK =
+    "{\"cmd\":\"form\",\"form\":{\"title\":\"Review\",\"intro\":\"Tell me.\",\"questions\":["
+    "{\"type\":\"note\",\"text\":\"Part one\",\"heading\":true},"
+    "{\"id\":\"color\",\"type\":\"radio\",\"prompt\":\"Colour?\",\"options\":[\"red\",{\"value\":\"blue\",\"label\":\"Blue\"}],\"other\":true,\"required\":true,\"comment\":true},"
+    "{\"id\":\"tags\",\"type\":\"checkbox\",\"prompt\":\"Tags\",\"options\":[\"a\",\"b\",\"c\"]},"
+    "{\"id\":\"why\",\"type\":\"text\",\"prompt\":\"Why?\"},"
+    "{\"id\":\"n\",\"type\":\"scale\",\"prompt\":\"How much?\",\"min\":1,\"max\":5,\"labels\":[\"little\",\"lot\"]}]}}";
+
+static void t_a_form_is_stored_answered_and_submitted(void) {
+    jv *j = post_json("/cmd", FORM_OK);
+    CHECK_INT(json_getbool(j, "ok", 0), 1); json_free(j);
+    jv *c = get_json("/content");
+    CHECK_STR(json_gets(c, "name", NULL), "Review");
+    CHECK_INT((int)json_getnum(c, "formstate", 0), 1);
+    CHECK(json_get(c, "form") && json_get(c, "form")->t == J_OBJ);
+    json_free(c);
+    json_free(post_json("/event", "{\"type\":\"answers\",\"answers\":{\"color\":{\"value\":\"blue\"}}}"));
+    j = post_json("/cmd", "{\"cmd\":\"answers\"}");
+    CHECK_STR(json_gets(j, "state", NULL), "open");
+    CHECK_STR(json_gets(json_get(json_get(j, "answers"), "color"), "value", NULL), "blue"); json_free(j);
+    long seq = status_seq();
+    json_free(post_json("/event", "{\"type\":\"submit\",\"answers\":{\"color\":{\"value\":\"other\",\"other\":\"teal\"},\"tags\":{\"value\":[\"a\",\"c\"]},\"n\":{\"value\":4,\"comment\":\"ok\"}}}"));
+    char path[64]; snprintf(path, sizeof path, "/wait?since=%ld&timeout=5", seq);
+    j = get_json(path);
+    CHECK_STR(json_gets(j, "event", NULL), "submit"); CHECK_INT(json_getbool(j, "timeout", 1), 0); json_free(j);
+    j = post_json("/cmd", "{\"cmd\":\"answers\"}");
+    CHECK_STR(json_gets(j, "state", NULL), "submitted");
+    const jv *a = json_get(j, "answers");
+    CHECK_STR(json_gets(json_get(a, "color"), "other", NULL), "teal");
+    CHECK_INT(json_get(json_get(a, "tags"), "value")->n, 2);
+    CHECK_INT((int)json_getnum(json_get(a, "n"), "value", 0), 4);
+    json_free(j);
+    /* a later event does not change a submitted form */
+    json_free(post_json("/event", "{\"type\":\"answers\",\"answers\":{}}"));
+    j = post_json("/cmd", "{\"cmd\":\"answers\"}"); CHECK(json_get(json_get(j, "answers"), "color") != NULL); json_free(j);
+    json_free(post_json("/cmd", "{\"cmd\":\"load\",\"name\":\"x\",\"text\":\"hello\\n\"}"));      /* a text replaces the form */
+    c = get_json("/content"); CHECK_INT((int)json_getnum(c, "formstate", 9), 0); CHECK(json_get(c, "form")->t == J_NULL); json_free(c);
+}
+
+static void t_a_form_can_be_cancelled(void) {
+    json_free(post_json("/cmd", FORM_OK));
+    long seq = status_seq();
+    json_free(post_json("/event", "{\"type\":\"cancel\",\"answers\":{\"why\":{\"value\":\"no time\"}}}"));
+    char path[64]; snprintf(path, sizeof path, "/wait?since=%ld&timeout=5", seq);
+    jv *j = get_json(path); CHECK_STR(json_gets(j, "event", NULL), "cancel"); json_free(j);
+    j = post_json("/cmd", "{\"cmd\":\"answers\"}");
+    CHECK_STR(json_gets(j, "state", NULL), "cancelled");
+    CHECK_STR(json_gets(json_get(json_get(j, "answers"), "why"), "value", NULL), "no time"); json_free(j);
+    json_free(post_json("/cmd", "{\"cmd\":\"load\",\"name\":\"x\",\"text\":\"\"}"));
+}
+
+static void t_a_bad_form_is_refused_with_a_reason(void) {
+    static const char *bad[][2] = {
+        { "{\"cmd\":\"form\",\"form\":{\"questions\":[]}}", "non-empty" },
+        { "{\"cmd\":\"form\",\"form\":{}}", "questions" },
+        { "{\"cmd\":\"form\",\"form\":{\"questions\":[{\"id\":\"a\",\"type\":\"slider\",\"prompt\":\"x\"}]}}", "type must be" },
+        { "{\"cmd\":\"form\",\"form\":{\"questions\":[{\"type\":\"text\",\"prompt\":\"x\"}]}}", "id" },
+        { "{\"cmd\":\"form\",\"form\":{\"questions\":[{\"id\":\"a\",\"type\":\"text\",\"prompt\":\"x\"},{\"id\":\"a\",\"type\":\"text\",\"prompt\":\"y\"}]}}", "twice" },
+        { "{\"cmd\":\"form\",\"form\":{\"questions\":[{\"id\":\"a\",\"type\":\"radio\",\"prompt\":\"x\"}]}}", "options" },
+        { "{\"cmd\":\"form\",\"form\":{\"questions\":[{\"id\":\"a\",\"type\":\"scale\",\"prompt\":\"x\",\"min\":5,\"max\":1}]}}", "scale" },
+        { "{\"cmd\":\"form\",\"form\":{\"questions\":[{\"id\":\"a\",\"type\":\"text\"}]}}", "prompt" },
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        jv *j = post_json("/cmd", bad[i][0]);
+        CHECK_INT(json_getbool(j, "ok", 1), 0);
+        CHECK_CONTAINS(json_gets(j, "error", NULL) ? json_gets(j, "error", NULL) : "", bad[i][1]);
+        json_free(j);
+    }
+    jv *c = get_json("/content"); CHECK_INT((int)json_getnum(c, "formstate", 9), 0); json_free(c);     /* nothing was stored */
+}
+
 static void t_hook_returns_the_command_output_and_refuses_bad_arguments(void) {
     /* no hook yet: the page's request is refused */
     jv *r = post_json("/cmd", "{\"cmd\":\"hook\",\"arg\":\"7\"}");
@@ -403,6 +474,9 @@ int main(void) {
         { "disconnected_page_is_dropped_at_once", t_disconnected_page_is_dropped_at_once, 1 },
         { "garbage_and_slow_clients_do_not_hurt_the_server", t_garbage_and_slow_clients_do_not_hurt_the_server, 1 },
         { "many_connections_at_once", t_many_connections_at_once, 1 },
+        { "a_form_is_stored_answered_and_submitted", t_a_form_is_stored_answered_and_submitted, 1 },
+        { "a_form_can_be_cancelled", t_a_form_can_be_cancelled, 1 },
+        { "a_bad_form_is_refused_with_a_reason", t_a_bad_form_is_refused_with_a_reason, 1 },
         { "hook_returns_the_command_output_and_refuses_bad_arguments", t_hook_returns_the_command_output_and_refuses_bad_arguments, 1 },
         { "stop_command_ends_the_server", t_stop_command_ends_the_server, 1 },
     };

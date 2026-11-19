@@ -1,3 +1,6 @@
+2026-11-18  ask / answers: a question form window (radio, checkbox, text, scale, note; required; comment boxes), server-held answers, submit / cancel events,
+	`ask --wait` prints the answers (exit 0 submitted, 3 cancelled, 1 closed).  Form validation names the faulty question.  Tests: test_server, test_cli.
+
 2026-11-18  sshw: the interactive shell was started through run_capture, whose pipes gave it no terminal and threw its output away; run_plain now inherits the terminal.
 	The exec channels (uname probe, uploads, build) run with -T, so RequestTTY yes in ssh_config no longer prints 'Pseudo-terminal will not be allocated' for each.
 	The relay is also forwarded at /tmp/winless-bell-UID.sock on the host, and winless there falls back to it when $WINLESS_BELL is unset: a winless that sshw's shell did not

@@ -28,6 +28,16 @@ See winless(1), sshw(1), INSTALL, NEWS. License: GPL-3.0-or-later (COPYING).
 Source: https://github.com/moebiusV/winless   This page: https://moebiusv.github.io/winless/ (this README, rendered).
 
 
+Question forms
+--------------
+
+    winless ask questionnaire.json --wait     # a form window; prints the answers as JSON when you submit
+
+`ask` reads a JSON file of questions (radio buttons, checkboxes, free text, 1-5 scales, notes; any question can be required or carry a comment box)
+and shows it in a window beside the folder and annotate modes.  The answers are saved as you fill them in, `winless answers` prints them, and
+`ask --wait` returns when the form is submitted (exit 0) or cancelled (3).  Over `sshw` a program on the host asks and you answer on your desktop.
+Keys: j k move, 1-9 choose, Space ticks, i writes, s submits, q q cancels.  The format is in winless(1) (QUESTION FORMS); see examples/questionnaire.json.
+
 Using winless over ssh
 ======================
 

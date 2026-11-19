@@ -51,6 +51,7 @@ static struct {
     char *search; long top;
     char *view; size_t viewlen;
     long seq; char *last_event;
+    char *form, *answers; int formstate;               /* `ask FORM`: the question form (JSON), the answers so far (JSON object), 0 none / 1 open / 2 submitted / 3 cancelled */
     char *path; long long mtime; long saved_depth;     /* the file being edited, its mtime when read, undo depth at the last write */
 } H;
 
@@ -217,7 +218,10 @@ static void h_content(conn *c) {
     { sb_t an; sb_init(&an); const char *e = H.path ? store_list_json(&an, H.path, 0) : "none";
       if (e) sb_puts(&b, "[]"); else sb_put(&b, an.s, an.len); sb_free(&an); }          /* a database problem must not break the page */
     sb_puts(&b, ",\"search\":"); put_opt_string(&b, H.search);
-    sb_printf(&b, ",\"top\":%ld}", H.top);
+    sb_printf(&b, ",\"top\":%ld", H.top);
+    sb_puts(&b, ",\"form\":"); if (H.form) sb_puts(&b, H.form); else sb_puts(&b, "null");
+    sb_puts(&b, ",\"answers\":"); sb_puts(&b, H.answers ? H.answers : "{}");
+    sb_printf(&b, ",\"formstate\":%d}", H.formstate);
     respond_json(c, &b);
 }
 
@@ -258,6 +262,13 @@ static void h_event(conn *c, const char *body, size_t blen) {
     if (t && !strcmp(t, "state")) {
         free(H.view); H.view = xstrndup(body, blen); H.viewlen = blen;
         H.top = (long)json_getnum(v, "top", 1);
+    } else if (t && H.form && (!strcmp(t, "answers") || !strcmp(t, "submit") || !strcmp(t, "cancel"))) {
+        const jv *a = json_get(v, "answers");
+        if (a && a->t == J_OBJ && H.formstate == 1) { sb_t sa; sb_init(&sa); json_write(&sa, a); free(H.answers); H.answers = sb_detach(&sa, NULL); }
+        if (H.formstate == 1 && (!strcmp(t, "submit") || !strcmp(t, "cancel"))) {
+            H.formstate = !strcmp(t, "submit") ? 2 : 3;
+            H.seq++; free(H.last_event); H.last_event = xstrdup(t);
+        }
     } else if (t && (!strcmp(t, "quit") || !strcmp(t, "closed"))) {
         H.seq++; free(H.last_event); H.last_event = xstrdup(t);
         if (!strcmp(t, "quit") && g_idle_secs > 0) g_quit_at = now_monotonic() + 2.0;       /* quitting ends the window's server; unsaved edits are discarded, as when quitting vim */
@@ -977,6 +988,55 @@ static void hook_command(const jv *v, sb_t *r) {
     sb_free(&out); sb_free(&er);
 }
 
+/* ---- the question form (`winless ask`): radio buttons, checkboxes, text, scales, notes ---- */
+static const char *form_validate(const jv *f) {
+    static char msg[160];
+    if (!f || f->t != J_OBJ) return "the form must be a JSON object";
+    const jv *qs = json_get(f, "questions");
+    if (!qs || qs->t != J_ARR || qs->n == 0) return "the form needs a non-empty \"questions\" array";
+    for (size_t i = 0; i < qs->n; i++) {
+        const jv *q = qs->items[i];
+        if (q->t != J_OBJ) { snprintf(msg, sizeof msg, "question %zu is not an object", i + 1); return msg; }
+        const char *type = json_gets(q, "type", NULL), *id = json_gets(q, "id", NULL);
+        if (!type || (strcmp(type, "radio") && strcmp(type, "checkbox") && strcmp(type, "text") && strcmp(type, "scale") && strcmp(type, "note"))) {
+            snprintf(msg, sizeof msg, "question %zu: type must be radio, checkbox, text, scale or note", i + 1); return msg;
+        }
+        if (!strcmp(type, "note")) { if (!json_gets(q, "text", NULL) && !json_gets(q, "prompt", NULL)) { snprintf(msg, sizeof msg, "question %zu: a note needs text", i + 1); return msg; } continue; }
+        if (!id || !*id) { snprintf(msg, sizeof msg, "question %zu: needs an \"id\"", i + 1); return msg; }
+        for (size_t j = 0; j < i; j++) { const char *o = json_gets(qs->items[j], "id", NULL); if (o && !strcmp(o, id)) { snprintf(msg, sizeof msg, "question %zu: the id \"%.40s\" is used twice", i + 1, id); return msg; } }
+        if (!json_gets(q, "prompt", NULL)) { snprintf(msg, sizeof msg, "question \"%.40s\": needs a \"prompt\"", id); return msg; }
+        if (!strcmp(type, "radio") || !strcmp(type, "checkbox")) {
+            const jv *o = json_get(q, "options");
+            if (!o || o->t != J_ARR || o->n == 0) { snprintf(msg, sizeof msg, "question \"%.40s\": needs a non-empty \"options\" array", id); return msg; }
+            for (size_t k = 0; k < o->n; k++) if (o->items[k]->t != J_STR && !(o->items[k]->t == J_OBJ && json_gets(o->items[k], "value", NULL))) { snprintf(msg, sizeof msg, "question \"%.40s\": an option is a string or {\"value\":..,\"label\":..}", id); return msg; }
+        } else if (!strcmp(type, "scale")) {
+            double lo = json_getnum(q, "min", 1), hi = json_getnum(q, "max", 5);
+            if (lo >= hi || hi - lo > 20) { snprintf(msg, sizeof msg, "question \"%.40s\": a scale needs min < max, at most 21 steps", id); return msg; }
+        }
+    }
+    return NULL;
+}
+
+static void form_command(const jv *v, sb_t *r) {
+    const jv *f = json_get(v, "form");
+    const char *err = form_validate(f);
+    if (err) { sb_puts(r, "{\"ok\":false,\"error\":"); json_put_string(r, err, strlen(err)); sb_putc(r, '}'); return; }
+    sb_t sf; sb_init(&sf); json_write(&sf, f);
+    free(H.form); H.form = sb_detach(&sf, NULL);
+    free(H.answers); H.answers = xstrdup("{}");
+    H.formstate = 1;
+    { const char *t = json_gets(f, "title", NULL); free(H.name); H.name = xstrdup(t ? t : "Questions"); }
+    free(H.text); H.text = xstrdup(""); H.textlen = 0; H.version++; free(H.path); H.path = NULL; undo_clear();
+    apply_settings(json_get(v, "settings"));
+    sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"form\"}"); broadcast(b.s, b.len); sb_free(&b);
+    sb_puts(r, "{\"ok\":true}");
+}
+
+static void answers_command(sb_t *r) {
+    static const char *names[] = { "none", "open", "submitted", "cancelled" };
+    sb_printf(r, "{\"ok\":true,\"state\":\"%s\",\"answers\":%s}", names[H.formstate & 3], H.answers ? H.answers : "{}");
+}
+
 static void edit_command(const char *cmd, const jv *v, sb_t *r) {
     if (!strcmp(cmd, "edit")) {
         size_t tl = 0; const char *tx = json_gets(v, "text", &tl);
@@ -1067,6 +1127,8 @@ static void h_cmd(conn *c, const char *body, size_t blen) {
         || !strcmp(cmd, "filter") || !strcmp(cmd, "annotate") || !strcmp(cmd, "annotations") || !strcmp(cmd, "unannotate")) {
         sb_t res; sb_init(&res); edit_command(cmd, v, &res); json_free(v); respond_json(c, &res); return;
     }
+    if (!strcmp(cmd, "form")) { sb_t res; sb_init(&res); form_command(v, &res); json_free(v); respond_json(c, &res); return; }
+    if (!strcmp(cmd, "answers")) { sb_t res; sb_init(&res); answers_command(&res); json_free(v); respond_json(c, &res); return; }
     int stop = 0, bcast = 1;
     if (!strcmp(cmd, "load")) {
         const char *srcspec = json_gets(json_get(v, "settings"), "source", NULL);
@@ -1079,6 +1141,7 @@ static void h_cmd(conn *c, const char *body, size_t blen) {
         }
         size_t tl = 0; const char *nm = json_gets(v, "name", NULL), *tx = json_gets(v, "text", &tl);
         free(H.name); H.name = xstrdup(nm ? nm : "");
+        free(H.form); H.form = NULL; free(H.answers); H.answers = NULL; H.formstate = 0;      /* a text replaces a form */
         free(H.text); H.text = xstrndup(tx ? tx : "", tl); H.textlen = tl;
         H.version++; clear_marks(); clear_hls();
         { const char *pth = json_gets(v, "path", NULL); free(H.path); H.path = pth ? xstrdup(pth) : NULL;

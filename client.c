@@ -245,6 +245,7 @@ static void usage(FILE *f) {
     fputs("usage: winless [--port N] COMMAND [ARGS]\n"
           "  open [FILE|-] [--new|--here] [--force] [--name N] [--line N] [--search P] [--theme dark|light] [--font F] [--size PX]\n"
           "       [-N] [-S] [-M] [--outline|--stream] [--hook CMD|--source NAME:SPEC] [--windowed] [--no-window] [--wait]     show a file (or stdin)\n"
+          "  ask [--wait] [--name T] [--theme T] [--no-window] FORM.json|-     a question form: radio buttons, checkboxes, text, scales      answers [--wait] [--timeout S]\n"
           "  goto LINE|N%|top|bottom      scroll [-p] N      search [-b] PATTERN   next  prev  clear\n"
           "  mark A[-B] [COLOR]  unmark   hl PATTERN [COLOR]  unhl   key KEY...   flash TEXT\n"
           "  config [--theme T] [--font F] [--size N] [--numbers|--no-numbers] [--wrap|--chop] [--markdown|--no-markdown]\n"
@@ -451,6 +452,115 @@ static int cmd_open(int port, int explicit, int argc, char **argv) {
         return timed_out ? 1 : 0;
     }
     return 0;
+}
+
+/* winless ask [--wait] [--name TITLE] [--theme T] [--new] [--no-window] FORM.json|-
+ * winless answers [--wait] [--timeout N]
+ * A form window: radio buttons, checkboxes, text boxes, scales and notes, described by a JSON file; the answers are kept by the server as you fill them in
+ * and printed as JSON.  With --wait, `ask` returns when the form is submitted (exit 0) or cancelled (exit 3), or the window is closed (exit 1), printing
+ * {"state":..,"answers":{..}} on stdout. */
+static int answers_wait(int port, long since, double timeout) {
+    for (;;) {
+        char path[128]; snprintf(path, sizeof path, "/wait?since=%ld&timeout=%g", since, timeout);
+        char *r = NULL; size_t rl = 0;
+        int code = http_do(port, "GET", path, NULL, 0, timeout + 30, &r, &rl);
+        if (code != 200) { free(r); return -1; }
+        jv *j = json_parse(r, rl); free(r);
+        int to = json_getbool(j, "timeout", 1); long seq = (long)json_getnum(j, "seq", since);
+        const char *ev = json_gets(j, "event", NULL); int done = !to && ev && (!strcmp(ev, "submit") || !strcmp(ev, "cancel") || !strcmp(ev, "closed") || !strcmp(ev, "quit"));
+        json_free(j);
+        if (to) return -1;
+        if (done) return 0;
+        since = seq;
+    }
+}
+
+static int print_answers(int port, int *state_out) {
+    sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"answers\"}");
+    char *resp = NULL; if (send_cmd(port, &b, &resp)) return 1;
+    jv *j = json_parse(resp ? resp : "", resp ? strlen(resp) : 0);
+    if (!j || !json_getbool(j, "ok", 0)) { fprintf(stderr, "winless answers: %s\n", resp ? resp : "no answer"); free(resp); json_free(j); return 1; }
+    const char *st = json_gets(j, "state", NULL);
+    if (state_out) *state_out = !st ? 0 : !strcmp(st, "submitted") ? 2 : !strcmp(st, "cancelled") ? 3 : !strcmp(st, "open") ? 1 : 0;
+    sb_t o; sb_init(&o); json_write(&o, j); puts(o.s); sb_free(&o); free(resp); json_free(j);
+    return 0;
+}
+
+static int cmd_ask(int port, int explicit, int argc, char **argv) {
+    const char *file = NULL, *name = NULL, *theme = NULL, *font = NULL;
+    long size = 0; int wait = 0, nowin = 0, windowed = 0, newwin = 0;
+    for (int i = 0; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "--name") && i + 1 < argc) name = argv[++i];
+        else if (!strcmp(a, "--theme") && i + 1 < argc) theme = argv[++i];
+        else if (!strcmp(a, "--font") && i + 1 < argc) font = argv[++i];
+        else if (!strcmp(a, "--size") && i + 1 < argc) size = atol(argv[++i]);
+        else if (!strcmp(a, "--wait")) wait = 1;
+        else if (!strcmp(a, "--new")) newwin = 1;
+        else if (!strcmp(a, "--no-window")) nowin = 1;
+        else if (!strcmp(a, "--windowed")) windowed = 1;
+        else if (!strcmp(a, "-") && !file) file = a;
+        else if (a[0] != '-' && !file) file = a;
+        else { fprintf(stderr, "winless ask: unknown argument %s\n", a); return 2; }
+    }
+    (void)newwin;
+    if (!file) { fprintf(stderr, "winless ask: give a FORM.json (or - to read it from stdin)\n"); return 2; }
+    char *data; size_t dlen;
+    if (!strcmp(file, "-")) data = read_stdin(&dlen);
+    else { data = read_file(file, &dlen); if (!data) { fprintf(stderr, "winless ask: cannot read %s: %s\n", file, strerror(errno)); return 1; } }
+    jv *form = json_parse(data, dlen); free(data);
+    if (!form) { fprintf(stderr, "winless ask: %s is not valid JSON\n", file); return 1; }
+    if (name && form->t == J_OBJ) {                      /* --name TITLE replaces the title in the file */
+        jv *t = xmalloc(sizeof *t); memset(t, 0, sizeof *t); t->t = J_STR; t->str = xstrdup(name); t->slen = strlen(name);
+        size_t i; for (i = 0; i < form->n; i++) if (!strcmp(form->keys[i], "title")) break;
+        if (i < form->n) { json_free(form->items[i]); form->items[i] = t; }
+        else { form->items = xrealloc(form->items, (form->n + 1) * sizeof *form->items); form->keys = xrealloc(form->keys, (form->n + 1) * sizeof *form->keys);
+               form->items[form->n] = t; form->keys[form->n] = xstrdup("title"); form->n++; }
+    }
+    int fresh = 0;
+    if (!explicit) { port = free_local_port(); if (!port) { fprintf(stderr, "winless ask: cannot find a free port\n"); json_free(form); return 1; } fresh = 1; }
+    ensure_server(port, fresh && !nowin ? 60.0 : 0);
+    long since = status_num(port, "seq");
+    sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"form\",\"form\":");
+    { sb_t f; sb_init(&f); json_write(&f, form); sb_put(&b, f.s, f.len); sb_free(&f); }
+    json_free(form);
+    sb_puts(&b, ",\"settings\":{");
+    int first = 1;
+    if (theme) { sb_puts(&b, "\"theme\":"); json_put_string(&b, theme, strlen(theme)); first = 0; }
+    if (font) { if (!first) sb_putc(&b, ','); sb_puts(&b, "\"font\":"); json_put_string(&b, font, strlen(font)); first = 0; }
+    if (size > 0) { if (!first) sb_putc(&b, ','); sb_printf(&b, "\"size\":%ld", size); }
+    sb_puts(&b, "}}");
+    char *resp = NULL;
+    if (send_cmd(port, &b, &resp)) return 1;
+    { jv *lj = json_parse(resp ? resp : "", resp ? strlen(resp) : 0); free(resp);
+      if (!lj || !json_getbool(lj, "ok", 0)) { const char *e = lj ? json_gets(lj, "error", NULL) : NULL; fprintf(stderr, "winless ask: %s\n", e ? e : "refused"); json_free(lj); return 1; }
+      json_free(lj); }
+    if (!nowin) ensure_window(port, windowed);
+    if (fresh) { fprintf(wait ? stderr : stdout, "opened on port %d\n", port); fflush(NULL); }
+    if (!wait) return 0;
+    if (answers_wait(port, since, 86400.0) < 0) { fprintf(stderr, "winless ask: no answer from the form\n"); return 1; }
+    int st = 0;
+    if (print_answers(port, &st)) return 1;
+    return st == 2 ? 0 : st == 3 ? 3 : 1;
+}
+
+static int cmd_answers(int port, int argc, char **argv) {
+    int wait = 0; double timeout = 86400;
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--wait")) wait = 1;
+        else if (!strcmp(argv[i], "--timeout") && i + 1 < argc) timeout = atof(argv[++i]);
+        else { fprintf(stderr, "winless answers: unknown argument %s\n", argv[i]); return 2; }
+    }
+    if (wait) {
+        long since = status_num(port, "seq");
+        /* already submitted or cancelled? then there is nothing to wait for */
+        sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"answers\"}"); char *resp = NULL;
+        if (!send_cmd(port, &b, &resp)) { jv *j = json_parse(resp ? resp : "", resp ? strlen(resp) : 0); const char *st = j ? json_gets(j, "state", NULL) : NULL;
+            int open = st && !strcmp(st, "open"); json_free(j); free(resp);
+            if (open && answers_wait(port, since, timeout) < 0) { fprintf(stderr, "winless answers: timed out\n"); return 1; } }
+    }
+    int st = 0; if (print_answers(port, &st)) return 1;
+    return st == 2 ? 0 : st == 3 ? 3 : st == 1 ? 1 : 1;
 }
 
 /* winless edit R1 C1 R2 C2 TEXT|-   replace the range [R1:C1, R2:C2) (rows from 1, columns in code points from 1, end excluded)
@@ -723,7 +833,7 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
         return 0;
     }
     if (!explicit_port) {
-        int own = !strcmp(cmd, "open") || stop_all;
+        int own = !strcmp(cmd, "open") || !strcmp(cmd, "ask") || stop_all;
         if (!strcmp(cmd, "serve") || !strcmp(cmd, "start")) port = default_port();
         else if (!own) { int p = resolve_port(); if (p == 0) return 1; if (p < 0) return 2; port = p; }
     }
@@ -749,6 +859,8 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
         return refused ? 1 : 0;
     }
     if (!strcmp(cmd, "open")) return cmd_open(port, explicit_port, ac, av);
+    if (!strcmp(cmd, "ask")) return cmd_ask(port, explicit_port, ac, av);
+    if (!strcmp(cmd, "answers")) return cmd_answers(port, ac, av);
     if (!strcmp(cmd, "status")) return cmd_status(port, ac, av);
     if (!strcmp(cmd, "history")) return cmd_history(port);
     if (!strcmp(cmd, "revise")) return cmd_revise(port, ac, av);

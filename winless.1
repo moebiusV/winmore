@@ -33,6 +33,19 @@ Load a file, or standard input, and open the window if none is connected. Option
 .BR \-\-no\-window " (load only),"
 .BR \-\-wait " (block until q or the window closes)."
 .TP
+.BI ask " " [options] " FORM.json|\-"
+Open a question form: radio buttons, checkboxes, text boxes and scales, described by a JSON file (see QUESTION FORMS), in a window of its own.
+The server keeps the answers as they are filled in, so a program can read them at any time with
+.BR answers .
+Options:
+.BR \-\-wait " (block until the form is submitted, cancelled or the window is closed, then print the answers as JSON on standard output; exit status 0 if submitted, 3 if cancelled, 1 if the window closed first),"
+.BR \-\-name " TITLE (replaces the title in the file),"
+.BR \-\-theme ", " \-\-font ", " \-\-size ", " \-\-windowed ", " \-\-no\-window .
+.TP
+.B answers [\-\-wait] [\-\-timeout S]
+Print {"ok":true,"state":"open|submitted|cancelled","answers":{...}}.  The exit status is 0 if the form was submitted, 3 if it was cancelled, and 1 if it is still open.
+With \-\-wait it first waits until the form is submitted, cancelled or closed.
+.TP
 .BI goto " LINE|N%|top|bottom"
 Jump to a line, a percentage, or an end.
 .TP
@@ -119,6 +132,41 @@ Fill the bottom panel (opened by c, i, a, o ...) with TEXT, and with \-\-commit 
 .B write [\-f]
 Write the text to the file it was opened from, atomically (a temporary file in the same directory, then a rename).
 It refuses when the file has changed on disk since it was opened; \-f overwrites anyway.
+.SH QUESTION FORMS
+.B ask
+reads a JSON object: an optional "title" and "intro" (shown at the top) and a "questions" array.  A question is an object with a "type":
+.TP
+.B radio
+one choice.  "options": strings, or {"value":"v","label":"text","help":"note"}; "other":true adds an "Other:" choice with a text box.
+.TP
+.B checkbox
+any number of choices; the same "options" and "other".
+.TP
+.B text
+free text: a multi-line box, or one line with "multiline":false; "placeholder" is the grey hint.
+.TP
+.B scale
+a row of numbers from "min" (default 1) to "max" (default 5), at most 21; "labels":["low end","high end"].
+.TP
+.B note
+a paragraph (or, with "heading":true, a heading) that is not a question: "text".
+.PP
+Every question except a note has an "id" (unique) and a "prompt"; it may have "help" (a grey line under the prompt), "required":true (the form cannot be submitted until it is answered) and
+"comment":true (or a string, the placeholder) for a small free-text box under the question, so that any answer can be explained.
+.PP
+The answers are an object keyed by id; each value has "value" (a string, a number for a scale, an array of strings for a checkbox; "other" when the Other choice was used, with the text in "other") and,
+if given, "comment".  Questions left unanswered are absent.  Example:
+.PP
+.nf
+{"state":"submitted","answers":{"fit":{"value":"Mostly","comment":"the Julian line is cut"},
+ "cals":{"value":["Jewish","other"],"other":"Maya"},"size":{"value":4}}}
+.fi
+.PP
+Keys in the form: Tab and Shift\-Tab, or j and k, move between questions; 1 to 9 (0 for the tenth) choose an option or a scale value; Space ticks a box;
+i or Enter writes in the question's text box (Esc leaves it); s or Ctrl+Enter submits; q twice cancels; after submitting or cancelling, q closes the window.
+Answers are saved to the server a quarter of a second after each change, and over
+.B sshw
+the window opens on your desktop like any other.  A text opened later in the same window (\-\-here) replaces the form.
 .SH LISTS AND SOURCES
 .B open \-\-outline
 folds a text of org-style headings (lines that begin with "* ", "** " ...) with the lines under each; every entry starts closed.

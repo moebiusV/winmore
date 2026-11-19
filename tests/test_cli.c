@@ -151,6 +151,60 @@ static void t_rejects_bad_arguments(void) {
     CHECK_INT(CLI("open", "/definitely/not/a/file", "--no-window").code, 1);
 }
 
+static const char *ASK_FORM = "{\"title\":\"T\",\"questions\":[{\"id\":\"a\",\"type\":\"radio\",\"prompt\":\"A?\",\"options\":[\"x\",\"y\"],\"required\":true},{\"id\":\"b\",\"type\":\"text\",\"prompt\":\"B?\"}]}";
+
+static void t_ask_opens_a_form_and_answers_prints_it(void) {
+    char *f = tmp_write("form.json", ASK_FORM, strlen(ASK_FORM));
+    run_t r = CLI("ask", "--no-window", f); CHECK_INT(r.code, 0); free(r.out);
+    r = CLI("answers"); CHECK_INT(r.code, 1);                            /* still open: not submitted */
+    CHECK_CONTAINS(r.out, "\"state\":\"open\""); free(r.out);
+    json_free(post_json("/event", "{\"type\":\"answers\",\"answers\":{\"a\":{\"value\":\"y\"}}}"));
+    r = CLI("answers"); CHECK_CONTAINS(r.out, "\"value\":\"y\""); free(r.out);
+    json_free(post_json("/event", "{\"type\":\"submit\",\"answers\":{\"a\":{\"value\":\"x\"},\"b\":{\"value\":\"fine\"}}}"));
+    r = CLI("answers"); CHECK_INT(r.code, 0); CHECK_CONTAINS(r.out, "\"state\":\"submitted\""); CHECK_CONTAINS(r.out, "fine"); free(r.out);
+    r = CLI("answers", "--wait"); CHECK_INT(r.code, 0); free(r.out);      /* already submitted: no waiting */
+
+}
+
+static void t_ask_wait_returns_the_answers_when_submitted(void) {
+    char *f = tmp_write("form2.json", ASK_FORM, strlen(ASK_FORM));
+    int fd;
+    pid_t pid = cli_spawn((char *const[]){ "ask", "--no-window", "--wait", "--name", "Renamed", f, NULL }, &fd);
+    msleep(600);
+    int st; CHECK(waitpid(pid, &st, WNOHANG) == 0);                      /* blocked until the form is submitted */
+    jv *c = get_json("/content"); CHECK_STR(json_gets(c, "name", NULL), "Renamed"); json_free(c);
+    json_free(post_json("/event", "{\"type\":\"submit\",\"answers\":{\"a\":{\"value\":\"x\",\"comment\":\"because\"}}}"));
+    run_t r = cli_finish(pid, fd, 10);
+    CHECK_INT(r.code, 0);
+    CHECK_CONTAINS(r.out, "\"state\":\"submitted\""); CHECK_CONTAINS(r.out, "because");
+    free(r.out);
+}
+
+static void t_ask_wait_exits_3_when_cancelled_and_1_when_the_window_closes(void) {
+    char *f = tmp_write("form3.json", ASK_FORM, strlen(ASK_FORM));
+    int fd;
+    pid_t pid = cli_spawn((char *const[]){ "ask", "--no-window", "--wait", f, NULL }, &fd);
+    msleep(600);
+    json_free(post_json("/event", "{\"type\":\"cancel\",\"answers\":{}}"));
+    run_t r = cli_finish(pid, fd, 10); CHECK_INT(r.code, 3); CHECK_CONTAINS(r.out, "cancelled"); free(r.out);
+    pid = cli_spawn((char *const[]){ "ask", "--no-window", "--wait", f, NULL }, &fd);
+    msleep(600);
+    json_free(post_json("/event", "{\"type\":\"closed\"}"));
+    r = cli_finish(pid, fd, 10); CHECK_INT(r.code, 1); CHECK_CONTAINS(r.out, "\"state\":\"open\""); free(r.out);
+
+}
+
+static void t_ask_refuses_a_missing_or_bad_form(void) {
+    CHECK_INT(CLI("ask", "--no-window").code, 2);                        /* no file */
+    CHECK_INT(CLI("ask", "--no-window", "/definitely/not/a/file").code, 1);
+    char *f = tmp_write("bad.json", "{not json", 9);
+    CHECK_INT(CLI("ask", "--no-window", f).code, 1);
+
+    char *g = tmp_write("bad2.json", "{\"questions\":[{\"id\":\"a\",\"type\":\"slider\",\"prompt\":\"x\"}]}", 56);
+    CHECK_INT(CLI("ask", "--no-window", g).code, 1);
+
+}
+
 static void t_wait_returns_when_quit_arrives(void) {
     int fd;
     pid_t pid = cli_spawn((char *const[]){ "wait", NULL }, &fd);
@@ -673,6 +727,10 @@ int main(void) {
         { "status_without_a_window", t_status_without_a_window, 1 },
         { "rejects_bad_arguments", t_rejects_bad_arguments, 1 },
         { "wait_returns_when_quit_arrives", t_wait_returns_when_quit_arrives, 1 },
+        { "ask_opens_a_form_and_answers_prints_it", t_ask_opens_a_form_and_answers_prints_it, 1 },
+        { "ask_wait_returns_the_answers_when_submitted", t_ask_wait_returns_the_answers_when_submitted, 1 },
+        { "ask_wait_exits_3_when_cancelled_and_1_when_the_window_closes", t_ask_wait_exits_3_when_cancelled_and_1_when_the_window_closes, 1 },
+        { "ask_refuses_a_missing_or_bad_form", t_ask_refuses_a_missing_or_bad_form, 1 },
         { "wait_times_out_with_status_1", t_wait_times_out_with_status_1, 1 },
         { "open_wait_blocks_until_the_window_closes", t_open_wait_blocks_until_the_window_closes, 1 },
         { "cli_starts_and_stops_its_own_server", t_cli_starts_and_stops_its_own_server, 0 },
