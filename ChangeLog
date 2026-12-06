@@ -1,3 +1,8 @@
+2026-12-05  David Walther
+
+	* server.c: form validation accepts the type `image` (needs "src": a data:image/ URI or an http(s) address).  viewer.html: the form renders it
+	  as a picture with an optional caption, only for data:image png/jpeg/gif/webp or http(s) sources, 94vw wide.  winless.1: documents it.
+
 2026-11-19  David Walther
 
 	* util.c: viewer_html_find (viewer_html_path uses it): $WINLESS_HTML, PKGDATADIR, beside the executable, ../share/winless beside it, then the user's data

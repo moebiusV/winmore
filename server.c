@@ -1006,9 +1006,10 @@ static const char *form_validate(const jv *f) {
         const jv *q = qs->items[i];
         if (q->t != J_OBJ) { snprintf(msg, sizeof msg, "question %zu is not an object", i + 1); return msg; }
         const char *type = json_gets(q, "type", NULL), *id = json_gets(q, "id", NULL);
-        if (!type || (strcmp(type, "radio") && strcmp(type, "checkbox") && strcmp(type, "text") && strcmp(type, "scale") && strcmp(type, "note"))) {
-            snprintf(msg, sizeof msg, "question %zu: type must be radio, checkbox, text, scale or note", i + 1); return msg;
+        if (!type || (strcmp(type, "radio") && strcmp(type, "checkbox") && strcmp(type, "text") && strcmp(type, "scale") && strcmp(type, "note") && strcmp(type, "image"))) {
+            snprintf(msg, sizeof msg, "question %zu: type must be radio, checkbox, text, scale, note or image", i + 1); return msg;
         }
+        if (!strcmp(type, "image")) { const char *src = json_gets(q, "src", NULL); if (!src || (strncmp(src, "data:image/", 11) && strncmp(src, "http://", 7) && strncmp(src, "https://", 8))) { snprintf(msg, sizeof msg, "question %zu: an image needs a \"src\" (a data:image/ URI or an http(s) address)", i + 1); return msg; } continue; }
         if (!strcmp(type, "note")) { if (!json_gets(q, "text", NULL) && !json_gets(q, "prompt", NULL)) { snprintf(msg, sizeof msg, "question %zu: a note needs text", i + 1); return msg; } continue; }
         if (!id || !*id) { snprintf(msg, sizeof msg, "question %zu: needs an \"id\"", i + 1); return msg; }
         for (size_t j = 0; j < i; j++) { const char *o = json_gets(qs->items[j], "id", NULL); if (o && !strcmp(o, id)) { snprintf(msg, sizeof msg, "question %zu: the id \"%.40s\" is used twice", i + 1, id); return msg; } }

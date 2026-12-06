@@ -111,6 +111,8 @@
   #form .f-help { color:var(--dim); font-size:.9em; margin:.1em 0 .4em; white-space:pre-wrap; }
   #form .f-note { white-space:pre-wrap; padding:.3em 1em; color:var(--fg); }
   #form .f-note.f-h { font-size:1.15em; font-weight:700; }
+  #form .f-img { width:94vw; position:relative; left:50%; transform:translateX(-50%); }      /* a picture breaks out of the form's column to nearly the window's width */
+  #form .f-img img { width:100%; height:auto; display:block; margin:.3em 0; border:1px solid var(--fg); }
   #form label.f-opt { display:flex; align-items:baseline; gap:.7ch; padding:.18em .3em; border-radius:3px; cursor:pointer; }
   #form label.f-opt:hover { background:color-mix(in srgb, var(--bar) 70%, var(--bg)); }
   #form .f-key { color:var(--dim); min-width:2ch; text-align:right; font-variant-numeric:tabular-nums; }
@@ -1661,6 +1663,7 @@ function buildForm() {
   if (f.intro) h += '<div class="f-intro">' + fEsc(f.intro) + "</div>";
   let n = 0;
   (f.questions || []).forEach((q, i) => {
+    if (q.type === "image") { const src = String(q.src || ""); if (/^(data:image\/(png|jpeg|gif|webp);base64,|https?:)/.test(src)) h += '<div class="f-note f-img"><img src="' + fEsc(src) + '" alt="' + fEsc(q.alt || q.caption || "") + '">' + (q.caption ? '<div>' + fEsc(q.caption) + "</div>" : "") + "</div>"; F.qs.push({ type: "note", q }); return; }      // a picture, not a question: "src" a data: URI (or http/https), "caption"
     if (q.type === "note") { h += '<div class="f-note' + (q.heading ? " f-h" : "") + '">' + fEsc(q.text || q.prompt) + "</div>"; F.qs.push({ type: "note", q }); return; }
     n++; const id = "f" + i;
     h += '<div class="f-q" data-i="' + F.qs.length + '"><div class="f-prompt"><span class="f-num">' + n + ".</span>" + fEsc(q.prompt) + (q.required ? '<span class="f-req">*</span>' : "") + "</div>";

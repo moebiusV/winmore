@@ -176,8 +176,13 @@ a row of numbers from "min" (default 1) to "max" (default 5), at most 21; "label
 .TP
 .B note
 a paragraph (or, with "heading":true, a heading) that is not a question: "text".
+.TP
+.B image
+a picture that is not a question, for something to be looked at before answering (a page of a scan,
+a word framed): "src", a data:image/png, jpeg, gif or webp URI (base64) or an http(s) address; "caption"
+(a line under it) and "alt" are optional.
 .PP
-Every question except a note has an "id" (unique) and a "prompt"; it may have "help" (a grey line under the prompt), "required":true (the form cannot be submitted until it is answered) and
+Every question except a note or an image has an "id" (unique) and a "prompt"; it may have "help" (a grey line under the prompt), "required":true (the form cannot be submitted until it is answered) and
 "comment":true (or a string, the placeholder) for a small free-text box under the question, so that any answer can be explained.
 .PP
 The answers are an object keyed by id; each value has "value" (a string, a number for a scale, an array of strings for a checkbox; "other" when the Other choice was used, with the text in "other") and,
