@@ -272,5 +272,43 @@ t("no switch label hides inside a line comment", () => {
   assert.deepStrictEqual(hidden.map(([i]) => i), [], "case label inside a // comment at line(s) " + hidden.map(([i]) => i).join(", "));
 });
 
+// ---- the review pane's word diff: Myers' algorithm on words, one inline paragraph ----
+const da = src.indexOf("function wordTokens"), db = src.indexOf("function splitRanges");
+assert(da > 0 && db > da, "diff section not found in viewer.html");
+const fEsc = x => String(x).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const df = new Function("fEsc", src.slice(da, db) + "; return { wordTokens, myersOps, diffSegs, diffHtml, wordDiff };")(fEsc);
+function lcsLen(A, B) { const L = Array.from({ length: A.length + 1 }, () => new Int32Array(B.length + 1)); for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]); return L[0][0]; }
+t("diff: the pieces rebuild both texts", () => {
+  let seed = 12345; const rnd = k => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % k;
+  const words = ["the", "a", "culvert", "silt", "is", "very", "real", "expense", ",", ".", " ", "of", "trap", "rain"];
+  const mk = () => Array.from({ length: rnd(14) }, () => words[rnd(words.length)]).join(" ");
+  for (let c = 0; c < 400; c++) {
+    const x = mk(), y = mk(), segs = df.diffSegs(x, y);
+    assert.strictEqual(segs.filter(g => g.t !== "+").map(g => g.s).join(""), x, "old text of " + JSON.stringify([x, y]));
+    assert.strictEqual(segs.filter(g => g.t !== "-").map(g => g.s).join(""), y, "new text of " + JSON.stringify([x, y]));
+  }
+});
+t("diff: Myers is minimal (as many words kept as the longest common subsequence allows)", () => {
+  let seed = 777; const rnd = k => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % k;
+  for (let c = 0; c < 300; c++) {
+    const A = Array.from({ length: rnd(12) }, () => "abcd"[rnd(4)]), B = Array.from({ length: rnd(12) }, () => "abcd"[rnd(4)]);
+    const ops = df.myersOps(A, B), kept = ops.filter(o => o[0] === "=").length;
+    assert.strictEqual(kept, lcsLen(A, B), JSON.stringify([A, B]));
+    assert.strictEqual(ops.filter(o => o[0] === "-").length, A.length - kept);
+    assert.strictEqual(ops.filter(o => o[0] === "+").length, B.length - kept);
+  }
+});
+t("diff: one rewritten phrase is one deletion and one insertion, in the same paragraph", () => {
+  const h = df.diffHtml("a larger culvert would be a really significant investment, and", "a larger culvert is a real expense, and");
+  assert.strictEqual(h, 'a larger culvert <span class="wd-del">would be a really significant investment</span><span class="wd-add">is a real expense</span>, and');
+});
+t("diff: identical texts show no marks; empty sides work", () => {
+  assert.strictEqual(df.diffHtml("same words", "same words"), "same words");
+  assert.strictEqual(df.diffHtml("", "new"), '<span class="wd-add">new</span>');
+  assert.strictEqual(df.diffHtml("old", ""), '<span class="wd-del">old</span>');
+  assert.deepStrictEqual(df.wordDiff("a b", "a c"), { del: [[2, 3]], add: [[2, 3]] });
+});
+t("diff: markup in the text is escaped", () => assert.strictEqual(df.diffHtml("<b>", "<i>"), '&lt;<span class="wd-del">b</span><span class="wd-add">i</span>&gt;'));
+
 console.log(n + " test(s), " + bad + " failed");
 process.exit(bad ? 1 : 0);

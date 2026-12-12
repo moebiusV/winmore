@@ -1,3 +1,7 @@
+	* viewer.html: the review pane's diff is Myers' O(ND) on word tokens (myersOps, diffSegs: shared head and tail trimmed, gaps of two characters or less
+	  between changes folded), printed as one inline paragraph (diffHtml); wordDiff, which marks the text itself, uses the same segments.  tests/test_markdown.js:
+	  rebuild property, minimality against a reference LCS, the inline form, escaping.
+
 2026-12-12  David Walther
 
 	* viewer.html: the review pane is half the window (was a quarter) and uses the text's font and size (was fixed at 14px), so the two panes match; :set panelines N still overrides the height.

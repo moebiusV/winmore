@@ -1406,19 +1406,70 @@ function mergeRanges(r) {
   for (const x of r) { const l = out[out.length - 1]; if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else out.push([x[0], x[1]]); }
   return out;
 }
-function wordDiff(a, b) {            // the words that differ: { del: [[s, e]...] in a, add: [[s, e]...] in b }, as UTF-16 offsets
-  const A = wordTokens(a), B = wordTokens(b), n = A.length, m = B.length;
-  if (n * m > 4000000) return { del: n ? [[0, a.length]] : [], add: m ? [[0, b.length]] : [] };            // too big to compare word by word
-  const L = new Array(n + 1); for (let i = 0; i <= n; i++) L[i] = new Int32Array(m + 1);
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i].t === B[j].t ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-  const del = [], add = []; let i = 0, j = 0;
-  while (i < n && j < m) {
-    if (A[i].t === B[j].t) { i++; j++; }
-    else if (L[i + 1][j] >= L[i][j + 1]) { del.push([A[i].s, A[i].e]); i++; }
-    else { add.push([B[j].s, B[j].e]); j++; }
+/* Word diff, minimal: Myers' O(ND) algorithm (the shortest edit script, so the fewest words are marked) on word tokens, then a tidy-up
+   that folds a short unchanged gap (a space, a stray "a") between two changes into both, so one rewritten phrase shows as one deletion
+   and one insertion instead of confetti.  diffSegs gives the pieces, in order, as { t: "=" | "-" | "+", s: text, a: offset in the old
+   text, b: offset in the new }; the pane prints them as one paragraph (red struck deletions, green insertions), wordDiff gives the ranges. */
+function myersOps(A, B) {            // the edit script as [op, i, j], op "=" (A[i] = B[j]), "-" (drop A[i]) or "+" (add B[j])
+  const n = A.length, m = B.length, max = n + m, off = max + 1, trace = [];
+  let v = new Int32Array(2 * max + 3), found = false;
+  for (let d = 0; d <= max && !found; d++) {
+    trace.push(v.slice());
+    for (let k = -d; k <= d; k += 2) {
+      let x = (k === -d || (k !== d && v[off + k - 1] < v[off + k + 1])) ? v[off + k + 1] : v[off + k - 1] + 1, y = x - k;
+      while (x < n && y < m && A[x] === B[y]) { x++; y++; }
+      v[off + k] = x;
+      if (x >= n && y >= m) { found = true; break; }
+    }
   }
-  for (; i < n; i++) del.push([A[i].s, A[i].e]);
-  for (; j < m; j++) add.push([B[j].s, B[j].e]);
+  const ops = []; let x = n, y = m;
+  for (let d = trace.length - 1; d >= 0; d--) {
+    const w = trace[d], k = x - y;
+    const pk = (k === -d || (k !== d && w[off + k - 1] < w[off + k + 1])) ? k + 1 : k - 1, px = w[off + pk], py = px - pk;
+    while (x > px && y > py) { x--; y--; ops.push(["=", x, y]); }
+    if (d > 0) { if (x === px) { y--; ops.push(["+", x, y]); } else { x--; ops.push(["-", x, y]); } }
+  }
+  return ops.reverse();
+}
+function diffSegs(a, b) {
+  const A = wordTokens(a), B = wordTokens(b);
+  let lo = 0; while (lo < A.length && lo < B.length && A[lo].t === B[lo].t) lo++;                    // the shared head and tail need no search
+  let ea = A.length, eb = B.length; while (ea > lo && eb > lo && A[ea - 1].t === B[eb - 1].t) { ea--; eb--; }
+  const midA = A.slice(lo, ea), midB = B.slice(lo, eb), segs = [];
+  const push = (t, s, ao, bo) => { const l = segs[segs.length - 1]; if (l && l.t === t) l.s += s; else segs.push({ t, s, a: ao, b: bo }); };
+  const ao = i => i < A.length ? A[i].s : a.length, bo = j => j < B.length ? B[j].s : b.length;
+  if (lo) push("=", a.slice(0, ao(lo)), 0, 0);
+  if (midA.length * midB.length > 0 && midA.length + midB.length > 6000) { push("-", a.slice(ao(lo), ao(ea)), ao(lo), bo(lo)); push("+", b.slice(bo(lo), bo(eb)), ao(ea), bo(lo)); }
+  else for (const [o, i, j] of myersOps(midA.map(x => x.t), midB.map(x => x.t))) {
+    const ia = lo + i, jb = lo + j;
+    if (o === "=") push("=", A[ia].t, A[ia].s, B[jb].s);
+    else if (o === "-") push("-", A[ia].t, A[ia].s, bo(jb));
+    else push("+", B[jb].t, ao(ia), B[jb].s);
+  }
+  if (ea < A.length) push("=", a.slice(ao(ea)), ao(ea), bo(eb));
+  // tidy: a short unchanged gap between two changes joins both, then each run of changes is one deletion followed by one insertion
+  for (let i = 1; i + 1 < segs.length; i++) {
+    const s = segs[i];
+    if (s.t === "=" && segs[i - 1].t !== "=" && segs[i + 1].t !== "=" && s.s.trim().length <= 2) { s.t = "-"; segs.splice(i + 1, 0, { t: "+", s: s.s, a: s.a, b: s.b }); }
+  }
+  const out = [];
+  for (let i = 0; i < segs.length;) {
+    if (segs[i].t === "=") { out.push(segs[i++]); continue; }
+    let d = "", p = "", da = segs[i].a, db = segs[i].b;
+    for (; i < segs.length && segs[i].t !== "="; i++) { if (segs[i].t === "-") d += segs[i].s; else p += segs[i].s; }
+    if (d) out.push({ t: "-", s: d, a: da, b: db });
+    if (p) out.push({ t: "+", s: p, a: da, b: db });
+  }
+  return out;
+}
+function diffHtml(a, b) {            // the change as one paragraph: deletions red and struck, insertions green
+  return diffSegs(a, b).map(g => g.t === "=" ? fEsc(g.s) : '<span class="' + (g.t === "-" ? "wd-del" : "wd-add") + '">' + fEsc(g.s) + "</span>").join("");
+}
+function wordDiff(a, b) {            // the words that differ: { del: [[s, e]...] in a, add: [[s, e]...] in b }, as UTF-16 offsets
+  const del = [], add = [];
+  for (const g of diffSegs(a, b)) {
+    if (g.t === "-") del.push([g.a, g.a + g.s.length]); else if (g.t === "+") add.push([g.b, g.b + g.s.length]);
+  }
   return { del: mergeRanges(del), add: mergeRanges(add) };
 }
 function splitRanges(text, ranges) { // per-line [s, e] ranges (offsets within each line) for ranges over a multi-line text
@@ -1500,10 +1551,9 @@ function rvPaneRender() {            // the bottom pane: this change, its reason
   const rv = S.rv, is = rv.islands[S.rvCur], key = is ? S.rvCur + ":" + is.new + ":" + is.thread.length : "";
   const st = key === S.rvPaneKey ? p.scrollTop : 0; S.rvPaneKey = key;
   if (!is) { p.innerHTML = '<div class="pt">nothing to review' + (rv.problems.length ? " (P lists the " + rv.problems.length + " edits that could not be applied)" : "") + "</div>"; return; }
-  const wd = wordDiff(is.old, is.new);
   const state = is.decision === "accepted" ? "accepted" : is.decision === "rejected" ? "dropped" : is.awaiting ? "awaiting my reply" : "undecided";
   let h = '<div class="pt"><b>' + (S.rvCur + 1) + "/" + rv.islands.length + "</b>  " + (is.category ? '<span class="pcat">' + fEsc(is.category) + "</span>  " : "") + (is.id ? fEsc(is.id) + "  " : "") + "rows " + is.r1 + (is.r2 > is.r1 ? "-" + is.r2 : "") + "  · " + state + (is.custom ? " (your wording)" : "") + "</div>";
-  h += '<div class="plab">now</div><pre>' + mark(is.old, wd.del, "wd-del") + '</pre><div class="plab">replace with</div><pre>' + mark(is.new, wd.add, "wd-add") + "</pre>";
+  h += '<div class="plab">change <span class="wd-del">removed</span> <span class="wd-add">added</span></div><pre>' + diffHtml(is.old, is.new) + "</pre>";
   const why = is.edits.map(e => e.why).filter(Boolean).join("  /  ");
   if (why) h += '<div class="pwhy">why: ' + fEsc(why) + "</div>";
   if (is.source) h += '<div class="psrc">source: ' + fEsc(is.source) + "</div>";
