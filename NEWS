@@ -2,7 +2,7 @@ winmore NEWS -- history of user-visible changes
 
 * Unreleased
   The six modes (MODES.md): the bar names NORMAL, INSERT, VISUAL, ANNOTATE, FORM or REVIEW and always ends with `F1 help`.  REVIEW has a pane layout for `winmore propose`: the text
-  is left as it is, each proposed change underlined in blue, a bottom pane (a quarter of the window) shows the replacement, why, source and the discussion; n N next undecided,
+  is left as it is, each proposed change underlined in blue, a bottom pane (half the window, in the text's own font and size) shows the replacement, why, source and the discussion; n N next undecided,
   ]c [c any change, Enter/y accept, d drop, Space comment, c own wording, u undecide, t filter, o switch pane, :w finish, :review cancel|off|on, :accept all [category].
   The model's review uses the same keys (Esc no longer cancels it, q no longer rejects, Y is gone: `:review cancel`, `d`, `:accept all`).  In visual mode `a` adds a note
   (Enter saves, Shift-Enter new line; the word `keep` alone is a keep mark).  Forms: j k n N scroll between questions, Tab/l/i enter one, Enter or Esc leave it, Enter at the

@@ -1,5 +1,9 @@
 2026-12-12  David Walther
 
+	* viewer.html: the review pane is half the window (was a quarter) and uses the text's font and size (was fixed at 14px), so the two panes match; :set panelines N still overrides the height.
+
+2026-12-12  David Walther
+
 	* viewer.html: modeName/setMode (six modes in the bar, F1 help at its end); the review pane (layoutBottom, rvPaneIndex, rvPaneRender, rvPaneEnter, rvStep, rvPaneKey, rvKey on the
 	  MODES.md keys, :review cancel|off|on, :accept all, :set panelines); annotate panels end with Enter (openPanel kind/enter); visual `a`; the word keep alone is a keep mark;
 	  FORM two-level keys (formKey, formBar, form help); `key` targets the focused element; the page state reports the form's current question and focus.

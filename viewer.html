@@ -76,7 +76,7 @@
   .rvp-drop { background:rgba(150,150,150,.20); text-decoration:line-through; text-decoration-color:#999; border-radius:2px; }
   .rvp-wait { background:rgba(224,176,80,.32); text-decoration:underline; text-decoration-color:#e0b050; text-decoration-thickness:2px; text-underline-offset:3px; border-radius:2px; }
   #rvpane { display:none; position:absolute; left:0; right:0; bottom:calc(var(--barh,28px) + var(--hintsh,0px)); background:var(--bar); box-sizing:border-box; overflow:auto;
-            padding:6px 14px; border-top:2px solid var(--dim); font:14px/1.45 var(--font); }
+            padding:6px 14px; border-top:2px solid var(--dim); font:var(--size)/1.38 var(--font); }
   #rvpane.focus { border-top:3px solid #4c9bff; }
   #rvpane .pt { color:var(--dim); margin-bottom:.3em; } #rvpane .pt b { color:var(--fg); } #rvpane .pcat { color:#4c9bff; font-weight:700; }
   #rvpane .plab { color:var(--dim); font-size:12px; margin-top:.35em; } #rvpane pre { margin:0; white-space:pre-wrap; font:inherit; }
@@ -1470,7 +1470,7 @@ function rvLeave() {                 // back to the plain document
   S.rvView = null; S.rvRows = null; S.rvRanges = null;
 }
 function layoutBottom() {            // the pane and the panel share the bottom of the window; the text stops above them
-  const paneH = rvPane() ? (S.paneLines ? Math.round(S.paneLines * rowH()) + 40 : Math.round(innerHeight * 0.25)) : 0;
+  const paneH = rvPane() ? (S.paneLines ? Math.round(S.paneLines * rowH()) + 40 : Math.round(innerHeight * 0.5)) : 0;
   const pnl = S.panel ? S.panel.h : 0, rp = $("rvpane");
   rp.style.display = paneH ? "block" : "none"; rp.style.height = paneH + "px"; rp.style.bottom = "calc(var(--barh,28px) + var(--hintsh,0px) + " + pnl + "px)";
   rp.classList.toggle("focus", S.rvFocus === "pane");

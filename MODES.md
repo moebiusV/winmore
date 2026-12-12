@@ -67,7 +67,7 @@ see below.
 ## REVIEW  (the editor's mode: I propose, you decide)
 Opened by a program (`winmore propose FILE`) or by `gr`.  The text is shown unchanged with each
 change I propose underlined and tinted blue (the current one barred in the margin; accepted green,
-dropped grey, awaiting my reply amber).  The bottom pane, a quarter of the window, shows the
+dropped grey, awaiting my reply amber).  The bottom pane, half the window, in the text's font and size, shows the
 replacement with the changed words picked out, why, the source, and the discussion.
 `n` `N` next / previous UNDECIDED change (wrapping); `]r` `[r` any change; `j k` etc. read.
 - `Enter` accept.  `y` accept (as shipped).
