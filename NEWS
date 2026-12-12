@@ -1,6 +1,8 @@
 winmore NEWS -- history of user-visible changes
 
 * Unreleased
+  The review pane shows a change as one paragraph, deletions in red (struck) and insertions in green, instead of the old and the new text apart.  The diff is Myers'
+  algorithm on words (a shortest edit script), with a short unchanged gap between two changes folded into both so a rewritten phrase reads as one pair.
   The six modes (MODES.md): the bar names NORMAL, INSERT, VISUAL, ANNOTATE, FORM or REVIEW and always ends with `F1 help`.  REVIEW has a pane layout for `winmore propose`: the text
   is left as it is, each proposed change underlined in blue, a bottom pane (half the window, in the text's own font and size) shows the replacement, why, source and the discussion; n N next undecided,
   ]c [c any change, Enter/y accept, d drop, Space comment, c own wording, u undecide, t filter, o switch pane, :w finish, :review cancel|off|on, :accept all [category].
@@ -94,8 +96,6 @@ winmore NEWS -- history of user-visible changes
   scroll sideways when lines are chopped, Ctrl-d/u/f/b/e/y scroll, gg goes to the top. Help moved from h to F1 or :help.
 
 * Version 0.2.0
-  The review pane shows a change as one paragraph, deletions in red (struck) and insertions in green, instead of the old and the new text apart.  The diff is Myers'
-  algorithm on words (a shortest edit script), with a short unchanged gap between two changes folded into both so a rewritten phrase reads as one pair.
   Rewritten in C (the 0.1.0 Python server and CLI are gone; viewer.html is unchanged apart from a page-up fix). One
   single-threaded poll() server, no dependencies beyond libc, builds with autoconf. Disconnected windows are noticed
   at once. The window opens full screen by default (--windowed for a normal one); it uses its own browser profile so that Edge
