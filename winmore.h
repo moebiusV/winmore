@@ -1,6 +1,6 @@
-/* winless.h -- shared declarations.  Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
-#ifndef WINLESS_H
-#define WINLESS_H
+/* winmore.h -- shared declarations.  Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
+#ifndef WINMORE_H
+#define WINMORE_H
 
 #include <stddef.h>
 
@@ -24,11 +24,11 @@ void sb_printf(sb_t *b, const char *fmt, ...) __attribute__((format(printf, 2, 3
 char *sb_detach(sb_t *b, size_t *len);
 void sb_put_utf8_clean(sb_t *b, const char *s, size_t n);  /* copy, turning invalid UTF-8 into U+FFFD */
 double now_monotonic(void);
-void winless_data_dir(char *buf, size_t n);                /* ~/.local/share/winless (or $XDG_DATA_HOME/winless), created */
-void winless_cache_dir(char *buf, size_t n);               /* ~/.cache/winless (or $XDG_CACHE_HOME/winless), created */
+void winmore_data_dir(char *buf, size_t n);                /* ~/.local/share/winmore (or $XDG_DATA_HOME/winmore), created */
+void winmore_cache_dir(char *buf, size_t n);               /* ~/.cache/winmore (or $XDG_CACHE_HOME/winmore), created */
 char *read_file(const char *path, size_t *len);            /* NULL on error */
-void winless_port_file(int port, char *buf, size_t n, int create);   /* ~/.cache/winless/ports/PORT (line 1: pid, line 2: the server's secret); create: make the 0700 directory */
-int winless_port_token(int port, char *buf, size_t n);     /* the secret of the server on PORT (read from its registry file); 0 if there is none */
+void winmore_port_file(int port, char *buf, size_t n, int create);   /* ~/.cache/winmore/ports/PORT (line 1: pid, line 2: the server's secret); create: make the 0700 directory */
+int winmore_port_token(int port, char *buf, size_t n);     /* the secret of the server on PORT (read from its registry file); 0 if there is none */
 int token_make(char *buf, size_t n);                       /* a fresh random secret as 64 hex digits (n >= 65); 0 on failure */
 
 /* ---- json.c ---- */
@@ -94,7 +94,7 @@ void llm_request_json(sb_t *out, const char *system, const char *user, size_t us
 char **llm_claude_argv(const char *system, const char *model, const char *effort);
 void llm_free_argv(char **a);
 
-/* ---- source.c ---- (winless_source.h) */
+/* ---- source.c ---- (winmore_source.h) */
 struct wl_source;
 const struct wl_source *source_find(const char *name, char **err);   /* NULL with a malloc'd message in *err */
 void source_features(void);                                          /* prints "source" and "source:NAME" lines for --features */
@@ -103,17 +103,17 @@ void source_features(void);                                          /* prints "
 int server_run(int port, double idle_secs);              /* serve until stopped (or, if idle_secs > 0, until no window has been connected and no edits are unsaved for that long) */
 
 /* ---- client.c ---- */
-int client_main(int port, int explicit_port, int argc, char **argv);   /* the CLI commands; explicit_port: --port or $WINLESS_PORT was given */
+int client_main(int port, int explicit_port, int argc, char **argv);   /* the CLI commands; explicit_port: --port or $WINMORE_PORT was given */
 int server_alive(int port);
 const char *viewer_html_path(void);                                    /* the page, or "viewer.html" when there is none */
 const char *viewer_html_find(char *tried, size_t tn);                  /* the page, or NULL; TRIED receives the places looked at */
 int open_url_window(const char *url, int windowed);                    /* a chromeless browser window on URL */
 int free_local_port(void);                                             /* a currently unused loopback port, or 0 */
 
-/* ---- remote.c ---- (winless over ssh: the desktop side runs `winless ssh`, which keeps a relay; the remote side rings its bell) */
-int remote_ssh_main(int argc, char **argv);            /* winless ssh [ssh-options] HOST [command] */
-int remote_relay_main(int argc, char **argv);          /* winless relay DIR CTL DEST BELL   (started by `winless ssh`, not by hand) */
-int bell_available(void);                              /* true inside `winless ssh`: $WINLESS_BELL names a socket that answers */
+/* ---- remote.c ---- (winmore over ssh: the desktop side runs `winmore ssh`, which keeps a relay; the remote side rings its bell) */
+int remote_ssh_main(int argc, char **argv);            /* winmore ssh [ssh-options] HOST [command] */
+int remote_relay_main(int argc, char **argv);          /* winmore relay DIR CTL DEST BELL   (started by `winmore ssh`, not by hand) */
+int bell_available(void);                              /* true inside `winmore ssh`: $WINMORE_BELL names a socket that answers */
 int bell_call(const char *line, size_t n, char **reply);   /* send one request line to the relay; 0 on success, *reply is its answer */
 
 #endif

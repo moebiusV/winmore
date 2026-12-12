@@ -1,15 +1,15 @@
-.TH WINLESS 1 "November 2026" "winless 0.2.0" "User Commands"
+.TH WINMORE 1 "November 2026" "winmore 0.2.0" "User Commands"
 .SH NAME
-winless \- a window on the person's screen: a less-style viewer, a mail-style folder browser, an annotator, and a question form; drivable from the shell
+winmore \- a window on the person's screen: a less-style viewer, a mail-style folder browser, an annotator, and a question form; drivable from the shell
 .SH SYNOPSIS
-.B winless
+.B winmore
 [\fB\-\-port\fR \fIN\fR]
 \fICOMMAND\fR [\fIARGS\fR]
 .br
-.B winless ask
+.B winmore ask
 [\fB\-\-wait\fR] \fIFORM.json\fR
 .SH DESCRIPTION
-.B winless
+.B winmore
 shows a text file in a chromeless browser window (full screen by default) with the keys of
 .BR less (1),
 and lets scripts drive it. Under WSL the window opens on the Windows desktop (Microsoft Edge or Chrome).
@@ -17,28 +17,28 @@ A small built-in HTTP server (one thread, started on demand; default port 8777);
 from it over Server-Sent Events and posts its state and key presses back, so a program can also read where the
 person is reading. Right-to-left text such as Hebrew is laid out with the browser's bidirectional text support.
 .SH TALKING TO THE PERSON AT THE SCREEN
-A program, or an AI assistant such as Claude Code, that needs something from the person at the desk can use winless instead of printing to a terminal nobody is watching.
+A program, or an AI assistant such as Claude Code, that needs something from the person at the desk can use winmore instead of printing to a terminal nobody is watching.
 .TP
 .B To ask questions and get answers
-.B winless ask FORM.json \-\-wait
+.B winmore ask FORM.json \-\-wait
 opens a form of radio buttons, checkboxes, free text, scales and notes (QUESTION FORMS), and prints the answers as JSON when the person submits.  Use it for decisions with a few choices, for feedback
 on work (a comment box can go under any question) and for anything that would otherwise be several rounds of typed questions.  Exit status 0 = submitted, 3 = cancelled, 1 = the window closed.
 .TP
 .B To show something
-.B winless open FILE
+.B winmore open FILE
 shows a file or standard input (\-M renders markdown); the person scrolls, searches and, with
 .BR n ,
-annotates a selection with a note; Bwinless annotationsR and Bwinless reviseR read the notes back.
-.B winless open \-\-stream
+annotates a selection with a note; Bwinmore annotationsR and Bwinmore reviseR read the notes back.
+.B winmore open \-\-stream
 and B\-\-sourceR give the folder / thread views of a list, as chronicle uses them.
 .PP
 On another machine the person must be connected with
 .BR sshw (1)
-(one command from their desktop: Bsshw HOSTR); winless then opens its windows on their desktop.  If winless says no window can be opened, the person has no
+(one command from their desktop: Bsshw HOSTR); winmore then opens its windows on their desktop.  If winmore says no window can be opened, the person has no
 .B sshw
 session to this host.  Every form that ends, with its questions and the answers, is also kept in the chronicle archive (in the database, as a thread with the questions and the answers; the thread is linked to the Claude Code message that asked it and the one that carried the answers back, through the form's id, which \fBask\fR prints and the answers JSON repeats) when
 .BR chronicle (1)
-is installed (a thread of the platform winless; see Bchronicle record\-formR), so earlier questions and answers can be found again with Bchronicle index \-p winlessR.
+is installed (a thread of the platform winmore; see Bchronicle record\-formR), so earlier questions and answers can be found again with Bchronicle index \-p winmoreR.
 .SH COMMANDS
 .TP
 .BI open " " [FILE|\-]
@@ -212,19 +212,19 @@ and the free text of a pattern, and shows what comes back.  Who answers is fixed
 .TP
 .BI \-\-hook " CMD"
 a shell command, run each time with {} replaced by the argument (letters, digits and _ . : \- @ only, at most 64 characters) and the
-free text in $WINLESS_TEXT (at most 1023 bytes); its output is the text.  60 seconds at most.
+free text in $WINMORE_TEXT (at most 1023 bytes); its output is the text.  60 seconds at most.
 .TP
 .BI \-\-source " NAME:SPEC"
 a library, with no shell and no process per request: the argument and the text are passed as they are, with no limit on their
-characters.  NAME.so is looked for in $WINLESS_SOURCE_DIR, in ~/.local/share/winless/sources and in the package's sources directory,
-and must export wl_source_entry() (see winless_source.h, installed with winless).  SPEC is whatever the source takes after
-the colon (for example the path of a database).  A source can also be linked into winless itself with
+characters.  NAME.so is looked for in $WINMORE_SOURCE_DIR, in ~/.local/share/winmore/sources and in the package's sources directory,
+and must export wl_source_entry() (see winmore_source.h, installed with winmore).  SPEC is whatever the source takes after
+the colon (for example the path of a database).  A source can also be linked into winmore itself with
 .B ./configure \-\-with\-source=NAME:LIBDIR
 (it needs LIBDIR/libNAME.a); the static build that
 .B sshw
 uploads cannot load libraries, so that is how it gets one.
-.B winless \-\-features
-lists the sources this winless offers as source:NAME.  A bad source refuses the load and leaves the window as it was.
+.B winmore \-\-features
+lists the sources this winmore offers as source:NAME.  A bad source refuses the load and leaves the window as it was.
 .PP
 In a list, a log, or a thread opened from one, the bottom of the window is pine-like: a row of key hints above the bar
 (.B :set nohints
@@ -245,7 +245,7 @@ opens the command line.  q still quits the window; Alt-Left and Alt-Right go bac
 In visual mode
 .B n
 opens the bottom panel for a note on the selection (Ctrl-Enter saves, Esc cancels).
-Notes are kept in a SQLite database, ~/.local/share/winless/winless.db, one row each: the file, the date and time (UTC), the row and
+Notes are kept in a SQLite database, ~/.local/share/winmore/winmore.db, one row each: the file, the date and time (UTC), the row and
 column where the text begins and ends, what it covers, the selected text, and the note. A selection inside one paragraph (one line)
 is stored with its text (scope
 .BR text );
@@ -266,7 +266,7 @@ hides one (:unannotate! N brings it back). Notes are never deleted.
 .SH FILTERS
 .B :range!command
 replaces the range with the output of the shell command, run on that text, in the directory of the file (the file's path is in
-$WINLESS_FILE). It is one undo step, and if the command fails (a non-zero exit, or longer than 30 seconds) nothing changes and the
+$WINMORE_FILE). It is one undo step, and if the command fails (a non-zero exit, or longer than 30 seconds) nothing changes and the
 error is shown. Ranges: % . $ N,M and \(aq<,\(aq> (the selected lines, as in vim); \(aq<> is exactly the selection, to the character.
 In visual mode ! offers :\(aq<,\(aq>! (line selection) or :\(aq<>! (character selection); !! offers :.! for the current line. A filter
 needs a range, so a mistyped :!command cannot overwrite anything.
@@ -285,7 +285,7 @@ marks text to keep untouched. Then
 asks the model to address this file's open notes (in visual mode, only those inside the selection;
 .B :revise N
 just note N). The model is not asked to rewrite anything: it answers with a list of edits, each naming the exact text to find, what
-to put instead, and why. winless checks every edit against the real text: the text must occur exactly once and must not overlap
+to put instead, and why. winmore checks every edit against the real text: the text must occur exactly once and must not overlap
 text marked keep or another edit, or it is listed as one that could not be applied (never guessed at;
 .B P
 shows them). The changes are shown in place, old text struck on red and new text on green with the changed words picked out, and
@@ -308,7 +308,7 @@ finishes and
 cancels. Finishing applies the accepted changes as one undoable edit, marks the notes they answered done, and, if the text had no
 unsaved edits, writes the file (the write history keeps the old one) and commits it with git, but only if the file was in a
 repository with no uncommitted changes beforehand, so your own edits are never swept into a commit. Otherwise the result is left unsaved
-and winless says why. The review is recorded in the reviews table of the database. A revision is refused if the text changed while the
+and winmore says why. The review is recorded in the reviews table of the database. A revision is refused if the text changed while the
 model was working.
 .PP
 The model is run in the background, so the window stays usable;
@@ -320,27 +320,27 @@ cancels. The backend is
 (not built yet);
 .B :set backend
 or
-.B winless backend
+.B winmore backend
 switches it, and the environment variables below set the default.
 .SH REVERTING
-Every write keeps what it is about to replace, in ~/.local/share/winless/history/ (one directory per file, one numbered snapshot per
+Every write keeps what it is about to replace, in ~/.local/share/winmore/history/ (one directory per file, one numbered snapshot per
 write). A write whose old content is identical to the new writes nothing extra, and if the old content cannot be kept the write is
 refused. So any change that reached a file can be undone with
-.B winless revert
+.B winmore revert
 (or :revert [N] in the window; :history lists the versions), even after the window is gone, even if the write overwrote someone
 else's change with :w!. Nothing is pruned. Edits that were never written live only in the window and are discarded when it quits.
 .SH WINDOWS
 Each
 .B open
 starts its own server, on a port chosen at that moment, and opens a window for it, so the server serves just that one window and
-opening a window never disturbs the others. A file that is already open is not opened twice: winless says which port has it
+opening a window never disturbs the others. A file that is already open is not opened twice: winmore says which port has it
 (\-\-new opens another anyway). \-\-here replaces the text of the one existing window instead (refused while it has unsaved edits,
-unless \-\-force). The servers record their ports in ~/.cache/winless/ports; a server on the default port 8777 is found as well.
-.B winless windows
+unless \-\-force). The servers record their ports in ~/.cache/winmore/ports; a server on the default port 8777 is found as well.
+.B winmore windows
 lists them with the file, whether a window is connected, and [unsaved] when there are edits not yet written.
 .PP
 When more than one window is open, a command that acts on one (goto, key, status, edit, write ...) does not guess: on a terminal
-it shows the list and asks which; otherwise it prints the list and exits with status 2. \-\-port N (or $WINLESS_PORT) picks one.
+it shows the list and asks which; otherwise it prints the list and exits with status 2. \-\-port N (or $WINMORE_PORT) picks one.
 With a single window no question is asked. A server started for a window ends with that window, as quitting vim does: when the
 window quits (:q!, :wq or q) it ends at once, and a minute after the window is simply closed. Edits that were not written are
 discarded then; closing a window that has unsaved edits asks first, and :q refuses until you write with :w (or :wq, which writes
@@ -352,23 +352,23 @@ and
 .BR "open \-\-here" )
 refuses one that has unsaved edits unless \-\-force.
 .SH REMOTE HOSTS
-.B winless ssh
+.B winmore ssh
 .RI [ ssh-options ]
 .I host
 .RI [ command ]
 (also installed as
 .BR sshw )
-is ssh with winless working on the host: inside it,
-.B winless open FILE
+is ssh with winmore working on the host: inside it,
+.B winmore open FILE
 shows the window on this desktop while the server, the file, history, git and filters stay on the host. For example:
 .PP
 .nf
     sshw myserver                       # a shell on myserver, as ssh gives
-    myserver$ winless open notes.txt    # the window appears on this desktop
-    myserver$ winless goto 120          # driven from the host's shell
+    myserver$ winmore open notes.txt    # the window appears on this desktop
+    myserver$ winmore goto 120          # driven from the host's shell
 .fi
 .PP
-A host that has no winless gets a static build uploaded on first use. See
+A host that has no winmore gets a static build uploaded on first use. See
 .BR sshw (1)
 for the options, the requirements and what to do when something does not work.
 .SH KEYS
@@ -394,62 +394,62 @@ changes. Edits live in the server until written, and a write that would overwrit
 Open a file (not standard input) to edit.
 .SH ENVIRONMENT
 .TP
-.B WINLESS_SOURCE_DIR
+.B WINMORE_SOURCE_DIR
 A directory searched first for source libraries (NAME.so).
 .TP
-.B WINLESS_BACKEND
+.B WINMORE_BACKEND
 The model backend for revisions: claude (default) or api. Read by the server when it starts.
 .TP
-.B WINLESS_MODEL
+.B WINMORE_MODEL
 The model name passed to the backend (claude: \-\-model).
 .TP
-.B WINLESS_EFFORT
+.B WINMORE_EFFORT
 The effort level passed to claude (\-\-effort).
 .TP
-.B WINLESS_LLM
+.B WINMORE_LLM
 Run this shell command instead of a backend: the request as JSON ({"system", "user", "model"}) on its standard input, the reply on
 standard output. For testing, or another provider.
 .TP
-.B WINLESS_LLM_TIMEOUT
+.B WINMORE_LLM_TIMEOUT
 Seconds to wait for the model (default 900).
 .TP
-.B WINLESS_CLAUDE
+.B WINMORE_CLAUDE
 The claude executable (default: claude, from PATH).
 .TP
-.B WINLESS_PORT
+.B WINMORE_PORT
 Server port. 
 .TP
-.B WINLESS_BROWSER
+.B WINMORE_BROWSER
 Path of the browser executable used for the window.
 .TP
-.B WINLESS_HTML
-Alternate viewer page.  Without it winless looks for viewer.html in the directory it was configured to install into, beside the executable,
-in ../share/winless beside the executable, and in $XDG_DATA_HOME/winless or ~/.local/share/winless, so a copied binary still finds its page.
-If there is none, a command that needs a window says where it looked and opens nothing.  \fBwinless \-\-features\fR lists \fBviewer\fR when the page is found.
+.B WINMORE_HTML
+Alternate viewer page.  Without it winmore looks for viewer.html in the directory it was configured to install into, beside the executable,
+in ../share/winmore beside the executable, and in $XDG_DATA_HOME/winmore or ~/.local/share/winmore, so a copied binary still finds its page.
+If there is none, a command that needs a window says where it looked and opens nothing.  \fBwinmore \-\-features\fR lists \fBviewer\fR when the page is found.
 .TP
-.B WINLESS_PROFILE
-Windows path of the browser profile directory used for the window (default: %LOCALAPPDATA%\\winless\\profile). A dedicated profile makes the browser start a separate process, which is what makes the full-screen and window-size flags take effect when Edge is already running. Set it to the empty string to use the browser's normal profile.
+.B WINMORE_PROFILE
+Windows path of the browser profile directory used for the window (default: %LOCALAPPDATA%\\winmore\\profile). A dedicated profile makes the browser start a separate process, which is what makes the full-screen and window-size flags take effect when Edge is already running. Set it to the empty string to use the browser's normal profile.
 .TP
-.B WINLESS_BELL
+.B WINMORE_BELL
 Set inside
-.BR "winless ssh" :
+.BR "winmore ssh" :
 the socket to ring to have this desktop open the window. See
 .BR sshw (1).
 .TP
-.B WINLESS_SSH
+.B WINMORE_SSH
 The ssh program used by
-.B winless ssh
+.B winmore ssh
 (default: ssh).
 .TP
-.B WINLESS_REMOTE_DIR
-The archive of binaries that sshw uploads to hosts that have no winless (DIR/OS\-MACHINE/winless), used instead of
-~/.local/share/winless/remote; builds made on a host are kept there.
+.B WINMORE_REMOTE_DIR
+The archive of binaries that sshw uploads to hosts that have no winmore (DIR/OS\-MACHINE/winmore), used instead of
+~/.local/share/winmore/remote; builds made on a host are kept there.
 .SH FILES
 .TP
-.I ~/.cache/winless/server.log
+.I ~/.cache/winmore/server.log
 Server log.
 .TP
-.I ~/.cache/winless/ports/PORT
+.I ~/.cache/winmore/ports/PORT
 A running server: its process id, and its secret (mode 0600; every request but /ping must carry it).
 .SH SEE ALSO
 .BR sshw (1),

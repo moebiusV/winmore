@@ -1,4 +1,4 @@
-/* test_source.c -- a source (winless_source.h) answering a window's hook: a fake source library is compiled by the test
+/* test_source.c -- a source (winmore_source.h) answering a window's hook: a fake source library is compiled by the test
  * and loaded by the real server.  Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
 #define _POSIX_C_SOURCE 200809L
 #include "testlib.h"
@@ -9,7 +9,7 @@
 
 static const char FAKE_SOURCE[] =
     "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n"
-    "#include \"winless_source.h\"\n"
+    "#include \"winmore_source.h\"\n"
     "static void *op(const char *spec, char **err) {\n"
     "    if (!strcmp(spec, \"refuse\")) { *err = strdup(\"fake: refused to open\"); return NULL; }\n"
     "    return strdup(spec);\n"
@@ -48,7 +48,7 @@ static void t_a_source_answers_the_hook_without_a_shell(void) {
     CHECK_INT(json_getbool(r, "ok", 0), 1);
     CHECK_STR(json_gets(r, "text", NULL), "spec=the-data arg=stream:speaker:Ann Lee;rm -rf $HOME textlen=16\n");
     json_free(r);
-    /* free text is not cut at 1024 bytes as the shell hook's $WINLESS_TEXT is */
+    /* free text is not cut at 1024 bytes as the shell hook's $WINMORE_TEXT is */
     char big[3000]; memset(big, 'x', sizeof big); big[sizeof big - 1] = 0;
     char body[3300]; snprintf(body, sizeof body, "{\"cmd\":\"hook\",\"arg\":\"list:limit\",\"text\":\"%s\"}", big);
     r = post_json("/cmd", body);
@@ -99,9 +99,9 @@ int main(void) {
     snprintf(src, sizeof src, "%s/fake.c", dir);
     FILE *f = fopen(src, "w"); if (!f) FAIL("cannot write %s", src);
     fputs(FAKE_SOURCE, f); fclose(f);
-    snprintf(cmd, sizeof cmd, "cc -shared -fPIC -I%s -o %s/fake.so %s 2>&1", getenv("WINLESS_SRCDIR") ? getenv("WINLESS_SRCDIR") : ".", dir, src);
+    snprintf(cmd, sizeof cmd, "cc -shared -fPIC -I%s -o %s/fake.so %s 2>&1", getenv("WINMORE_SRCDIR") ? getenv("WINMORE_SRCDIR") : ".", dir, src);
     if (system(cmd) != 0) { fprintf(stderr, "tests: cannot build the fake source library (no C compiler?)\n"); return 77; }
-    setenv("WINLESS_SOURCE_DIR", dir, 1);                          /* the servers the tests start inherit this */
+    setenv("WINMORE_SOURCE_DIR", dir, 1);                          /* the servers the tests start inherit this */
 
     static const testcase tests[] = {
         { "a_source_answers_the_hook_without_a_shell", t_a_source_answers_the_hook_without_a_shell, 1 },

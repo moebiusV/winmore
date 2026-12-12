@@ -168,7 +168,7 @@ static void t_commit_only_when_the_file_was_clean(void) {
     jv *a = review_do("accept", 1); json_free(a);
     jv *fin = review_do("finish", 0);
     CHECK_INT(json_getbool(fin, "written", 0), 1); CHECK(json_get(fin, "commit")->t == J_STR); CHECK_CONTAINS(json_gets(fin, "note", NULL), "committed"); json_free(fin);
-    CHECK_STR(git_out(repo, "git log --format=%s | head -1"), "winless: revision of book.md (1 of 2 changes accepted)\n");
+    CHECK_STR(git_out(repo, "git log --format=%s | head -1"), "winmore: revision of book.md (1 of 2 changes accepted)\n");
     CHECK_STR(git_out(repo, "git log --oneline | wc -l | tr -d ' '"), "2\n");
     CHECK_STR(git_out(repo, "git status --porcelain"), "");                                                           /* nothing left over */
 }
@@ -230,9 +230,9 @@ static void t_cancel_stops_the_model(void) {
 }
 
 static void t_a_slow_model_times_out(void) {
-    setenv("WINLESS_LLM_TIMEOUT", "1", 1);
+    setenv("WINMORE_LLM_TIMEOUT", "1", 1);
     start_server();
-    unsetenv("WINLESS_LLM_TIMEOUT");
+    unsetenv("WINMORE_LLM_TIMEOUT");
     open_doc("rv5.txt", DOC); mark_doc(); put_file("REPLY", "{\"edits\":[]}"); put_file("DELAY", "30");
     expect_ok(CLI("revise"));
     jv *st = wait_state("error"); CHECK_CONTAINS(json_gets(st, "error", NULL), "in time"); json_free(st);
@@ -285,9 +285,9 @@ static void t_no_notes_means_no_request(void) {
 static void t_the_claude_backend_command_line(void) {
     char *script = make_script("fake-claude.sh",
         "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$FAKE_DIR/ARGS\"\npwd > \"$FAKE_DIR/CWD\"\ncat > \"$FAKE_DIR/REQ\"\ncat \"$FAKE_DIR/REPLY\"\n");
-    char *safe = getenv("WINLESS_CLAUDE"); char *keep_safe = safe ? xstrdup(safe) : NULL;
-    char *llm = getenv("WINLESS_LLM"); char *keep_llm = llm ? xstrdup(llm) : NULL;
-    setenv("WINLESS_LLM", "", 1); setenv("WINLESS_CLAUDE", script, 1);       /* an empty $WINLESS_LLM means: use the claude backend */
+    char *safe = getenv("WINMORE_CLAUDE"); char *keep_safe = safe ? xstrdup(safe) : NULL;
+    char *llm = getenv("WINMORE_LLM"); char *keep_llm = llm ? xstrdup(llm) : NULL;
+    setenv("WINMORE_LLM", "", 1); setenv("WINMORE_CLAUDE", script, 1);       /* an empty $WINMORE_LLM means: use the claude backend */
     start_server();
     open_doc("rv8.txt", DOC); mark_doc(); set_reply_mixed();
     expect_ok(CLI("revise", "--wait"));
@@ -296,7 +296,7 @@ static void t_the_claude_backend_command_line(void) {
     CHECK_CONTAINS(args, "editing assistant");                                                    /* the fixed instructions travel as the system prompt */
     free(args);
     char *req = slurp("REQ"); CHECK_CONTAINS(req, "<document>"); CHECK_CONTAINS(req, "very good"); free(req);       /* the document and notes arrive on stdin */
-    char *cwd = slurp("CWD"); CHECK_CONTAINS(cwd, "winless"); CHECK(!strstr(cwd, "rv8")); free(cwd);                /* run in winless's own directory, not the book's */
+    char *cwd = slurp("CWD"); CHECK_CONTAINS(cwd, "winmore"); CHECK(!strstr(cwd, "rv8")); free(cwd);                /* run in winmore's own directory, not the book's */
     jv *st = review_status(); CHECK_STR(json_gets(st, "backend", NULL), "claude"); CHECK_INT(json_get(st, "islands")->n, 2); json_free(st);
     json_free(review_do("cancel", 0));
     jv *r = post_json("/cmd", "{\"cmd\":\"backend\",\"value\":\"api\"}"); CHECK_INT(json_getbool(r, "ok", 0), 1); json_free(r);
@@ -305,8 +305,8 @@ static void t_the_claude_backend_command_line(void) {
     r = post_json("/cmd", "{\"cmd\":\"backend\",\"value\":\"claude\"}"); json_free(r);
     expect_ok(CLI("revise", "--wait"));                                                          /* and back */
     json_free(review_do("cancel", 0));
-    if (keep_llm) setenv("WINLESS_LLM", keep_llm, 1);
-    if (keep_safe) setenv("WINLESS_CLAUDE", keep_safe, 1);
+    if (keep_llm) setenv("WINMORE_LLM", keep_llm, 1);
+    if (keep_safe) setenv("WINMORE_CLAUDE", keep_safe, 1);
     free(keep_llm); free(keep_safe);
 }
 
@@ -424,8 +424,8 @@ int main(void) {
         "if [ -f \"$FAKE_DIR/EXIT\" ]; then echo 'the model went wrong' >&2; exit \"$(cat \"$FAKE_DIR/EXIT\")\"; fi\n"
         "cat \"$FAKE_DIR/REPLY\"\n");
     char cmd[900]; snprintf(cmd, sizeof cmd, "sh %s", model);
-    setenv("WINLESS_LLM", cmd, 1);                                           /* every test's server asks this fake model ... */
-    setenv("WINLESS_CLAUDE", make_script("safe-claude.sh", "#!/bin/sh\ncat > /dev/null\necho '{\"edits\":[]}'\n"), 1);   /* ... and the real claude can never be run by mistake */
+    setenv("WINMORE_LLM", cmd, 1);                                           /* every test's server asks this fake model ... */
+    setenv("WINMORE_CLAUDE", make_script("safe-claude.sh", "#!/bin/sh\ncat > /dev/null\necho '{\"edits\":[]}'\n"), 1);   /* ... and the real claude can never be run by mistake */
     static const testcase tests[] = {
         { "accept_some_reject_some_and_finish", t_accept_some_reject_some_and_finish, 0 },
         { "commit_only_when_the_file_was_clean", t_commit_only_when_the_file_was_clean, 0 },

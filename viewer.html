@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>winless</title>
+<title>winmore</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#14161a; --fg:#d9dde3; --dim:#7d8590; --bar:#232831; --mark:#5b4a00; --hl:#274a73;
@@ -95,7 +95,7 @@
   #help b { color:#e0b050; } #help td { padding:1px 18px 1px 0; vertical-align:top; }
   #flash { position:absolute; right:14px; top:8px; background:var(--bar); color:var(--fg); padding:4px 10px;
            border-radius:4px; font:13px var(--font); opacity:0; transition:opacity .25s; pointer-events:none; }
-  /* the question form (winless ask): radio buttons, checkboxes, text, scales, notes */
+  /* the question form (winmore ask): radio buttons, checkboxes, text, scales, notes */
   #form { display:none; }
   body.formmode #view, body.formmode #measure, body.formmode #bar, body.formmode #hints, body.formmode #panel, body.formmode #help { display:none !important; }
   body.formmode #form { display:block; position:absolute; inset:0; overflow:auto; padding:22px 28px 60px; font:16px/1.5 var(--font, system-ui); box-sizing:border-box; }
@@ -974,14 +974,14 @@ function pushView(name, text, filters, ftext) {      // show `text` read-only in
   setLines(lines);
   S.top = 0; S.off = 0; S.cur = { r: 0, c: 0 }; S.goalX = null; S.hx = 0; S.vis = null; S.op = null; S.pend = null;
   S.search = null; S.matchLines = []; S.curLine = -1; S.marks = []; S.hls = [];
-  document.title = name + " - winless"; setMode(); render();
+  document.title = name + " - winmore"; setMode(); render();
 }
 function restore(s) {               // put a saved view back: same text, same entry, same open entries, same scroll position
   S.name = s.name; S.outline = s.outline; S.stream = !!s.stream; S.vf = s.vf || {}; S.vtext = s.vtext || ""; OL.ex = new Set(s.ex); OL.ver++;
   setLines(s.lines);
   S.top = s.top; S.off = s.off; S.cur = { r: s.cur.r, c: s.cur.c }; S.hx = s.hx; S.goalX = s.goalX; S.vis = null; S.op = null; S.pend = null;
   S.search = s.search; S.searchBack = s.searchBack; S.matchLines = s.matchLines; S.curLine = s.curLine; S.marks = s.marks; S.hls = s.hls;
-  document.title = (S.name || "winless") + " - winless"; setMode(); render();
+  document.title = (S.name || "winmore") + " - winmore"; setMode(); render();
 }
 function goBack() {                  // Alt-Left, as in a browser (q still means quit)
   if (!S.back.length) { flash("already at the start"); return; }
@@ -1545,8 +1545,8 @@ function toggleWrap() { S.wrap = !S.wrap; S.hx = 0; render(); flash(S.wrap ? "wr
 function toggleTheme(v) { const light = v === undefined ? !document.documentElement.classList.contains("light") : v === "light"; document.documentElement.classList.toggle("light", light); render(); }
 function setFont(family, size) { S.off = 0; const r = document.documentElement.style; if (family) r.setProperty("--font", family); if (size) r.setProperty("--size", size + "px"); render(); }
 function quit() { try { navigator.sendBeacon("/event", JSON.stringify({ type: "quit" })); } catch (e) { post({ type: "quit" }); } closedSent = true;   // a beacon survives the window closing; an ordinary request would be cancelled
-   try { window.close(); } catch (e) {} setTimeout(() => { if (!window.closed) { document.body.innerHTML = '<div style="padding:30px;font:18px system-ui;color:#999">winless closed. You can close this window.</div>'; } }, 300); }
-const HELP = `<h3>winless &mdash; keys (vim, with less for scrolling)</h3><table>
+   try { window.close(); } catch (e) {} setTimeout(() => { if (!window.closed) { document.body.innerHTML = '<div style="padding:30px;font:18px system-ui;color:#999">winmore closed. You can close this window.</div>'; } }, 300); }
+const HELP = `<h3>winmore &mdash; keys (vim, with less for scrolling)</h3><table>
 <tr><td><b>h j k l</b> &larr;&darr;&uarr;&rarr;</td><td>move the cursor (j and k by screen row); the cursor is always shown as a block</td></tr>
 <tr><td><b>w b e</b> / <b>0 $</b> / <b>( )</b> / <b>{ }</b> / <b>gg G</b></td><td>word / line / sentence / paragraph (a line) / file motions</td></tr>
 <tr><td><b>Space</b> PgDn / PgUp</td><td>page down / up (the cursor follows); <b>Ctrl-f Ctrl-b</b> page, <b>Ctrl-d Ctrl-u</b> half page, <b>Ctrl-e Ctrl-y</b> line</td></tr>
@@ -1647,7 +1647,7 @@ function sendState() {
          width: view.clientWidth, height: view.clientHeight,
          visible: Array.from(view.children).map(c => c.textContent.replace(/^\d+/, "").slice(0, 2000)).slice(0, 80) });
 }
-// ---- the question form (winless ask): the server holds the form and the answers; the page draws it and reports every change ----
+// ---- the question form (winmore ask): the server holds the form and the answers; the page draws it and reports every change ----
 const F = { on: false, form: null, state: 0, qs: [], cur: 0, timer: null, armed: 0 };
 function fEsc(t) { return String(t === undefined || t === null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function fOpts(q) { return (q.options || []).map(o => typeof o === "string" ? { value: o, label: o } : { value: o.value, label: o.label === undefined ? o.value : o.label, help: o.help }); }
@@ -1760,7 +1760,7 @@ function formKey(e) {
 async function loadContent(keep = false) {
   S.back = []; S.fwd = [];           // the server's text was replaced: whatever was open from the list is gone
   const r = await fetch("/content", { cache: "no-store" }); const j = await r.json();
-  if (j.form) { S.name = j.name || ""; document.title = (S.name || "Questions") + " - winless"; if (j.settings) applySettings(j.settings); showForm(j); return; }
+  if (j.form) { S.name = j.name || ""; document.title = (S.name || "Questions") + " - winmore"; if (j.settings) applySettings(j.settings); showForm(j); return; }
   hideForm();
   S.name = j.name || ""; S.path = j.path || null; S.dirty = !!j.dirty; S.undo = j.undo || 0; S.anns = j.annotations || []; S.nl = /\n$/.test(j.text || "\n");
   S.lines = j.text === "" ? [] : j.text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n"); cpCache.clear();
@@ -1776,7 +1776,7 @@ async function loadContent(keep = false) {
   }
   S.last = null;
   S.top = j.top ? j.top - 1 : 0; S.off = 0; S.cur = { r: S.top, c: 0 }; S.goalX = null; S.op = null; S.pend = null; setMode(); S.search = null; S.matchLines = []; S.curLine = -1; S.marks = j.marks || []; S.hls = (j.hls || []).map(h => ({ re: makeRe(h.pattern), color: h.color }));
-  document.title = (S.name || "winless") + " - winless"; render();
+  document.title = (S.name || "winmore") + " - winmore"; render();
   if (j.search) doSearch(j.search, false, true);
 }
 function applySettings(s) {

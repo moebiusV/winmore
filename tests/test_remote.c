@@ -1,4 +1,4 @@
-/* test_remote.c -- `winless ssh`, with a fake ssh and a fake browser.  Copyright (C) 2026 David Walther.  GPL-3.0-or-later.
+/* test_remote.c -- `winmore ssh`, with a fake ssh and a fake browser.  Copyright (C) 2026 David Walther.  GPL-3.0-or-later.
  *
  * The fake ssh logs its arguments; for -M it makes the remote socket path a symlink to the local one (as the real -R would make it
  * reachable), for -O it succeeds, and otherwise it runs the last argument as the "remote" command with sh.  The fake browser logs its URL. */
@@ -33,8 +33,8 @@ static void setup_fakes(void) {
     snprintf(g_blog, sizeof g_blog, "%s/browser.log", tmp_dir());
     remove(g_log); remove(g_link); remove(g_blog);
     setenv("FAKE_LOG", g_log, 1); setenv("FAKE_LINK", g_link, 1); setenv("FAKE_BROWSER_LOG", g_blog, 1);
-    unsetenv("FAKE_FAIL"); unsetenv("FAKE_FWD_FAIL"); unsetenv("WINLESS_BELL");
-    setenv("WINLESS_SSH", make_script("fakessh.sh",
+    unsetenv("FAKE_FAIL"); unsetenv("FAKE_FWD_FAIL"); unsetenv("WINMORE_BELL");
+    setenv("WINMORE_SSH", make_script("fakessh.sh",
         "#!/bin/sh\n"
         "echo \"$*\" >> \"$FAKE_LOG\"\n"
         "case \" $* \" in\n"
@@ -54,15 +54,15 @@ static void setup_fakes(void) {
         "exec sh -c \"$last\"\n"), 1);
     setenv("FAKE_SHELL", make_script("fakeshell.sh", "#!/bin/sh\n[ \"$1\" = -lc ] && shift\nexec sh -c \"$1\"\n"), 1);
     char rbin[700]; snprintf(rbin, sizeof rbin, "%s/rbin", tmp_dir()); mkdir(rbin, 0755);
-    char rpath[1000]; snprintf(rpath, sizeof rpath, "%s/winless", rbin);
-    FILE *mock = fopen(rpath, "w");                                    /* the host already has a winless that knows the bell */
+    char rpath[1000]; snprintf(rpath, sizeof rpath, "%s/winmore", rbin);
+    FILE *mock = fopen(rpath, "w");                                    /* the host already has a winmore that knows the bell */
     if (mock) { fputs("#!/bin/sh\nif [ \"$1\" = --features ]; then echo bell; echo viewer; fi\n", mock); fclose(mock); chmod(rpath, 0755); }
     snprintf(rpath, sizeof rpath, "%s:/usr/bin:/bin", rbin);
     setenv("FAKE_REMOTE_PATH", rpath, 1);
-    setenv("WINLESS_BROWSER", make_script("fakebrowser.sh", "#!/bin/sh\necho \"$1\" >> \"$FAKE_BROWSER_LOG\"\n"), 1);
+    setenv("WINMORE_BROWSER", make_script("fakebrowser.sh", "#!/bin/sh\necho \"$1\" >> \"$FAKE_BROWSER_LOG\"\n"), 1);
 }
 
-/* run `winless ssh ARGS...` in the background */
+/* run `winmore ssh ARGS...` in the background */
 static pid_t spawn_ssh(char *const args[]) {
     pid_t pid = fork();
     if (pid < 0) FAIL("fork failed");
@@ -85,7 +85,7 @@ static int wait_exit(pid_t pid, double timeout) {
         msleep(20);
     }
     kill(pid, SIGKILL); waitpid(pid, &st, 0);
-    FAIL("`winless ssh` did not finish within %.0f s", timeout);
+    FAIL("`winmore ssh` did not finish within %.0f s", timeout);
 }
 
 static int log_has(const char *needle) { char *l = slurp(g_log); int r = strstr(l, needle) != NULL; free(l); return r; }
@@ -112,10 +112,10 @@ static void t_a_remote_open_rings_the_bell_and_the_desktop_opens_the_window(void
     snprintf(want, sizeof want, "/?t=%s", tok);
     CHECK_CONTAINS(blog, want);                                /* the window is opened with that server's own secret */
     sse_t *page = sse_open();                                  /* the "window" connects (through the forward, in real life) */
-    CHECK_INT(wait_exit(pid, 30), 0);                          /* the remote `winless open` saw the window and finished; so did the session */
+    CHECK_INT(wait_exit(pid, 30), 0);                          /* the remote `winmore open` saw the window and finished; so did the session */
     free(log); log = slurp(g_log);                             /* (now with the end of the session in it) */
     CHECK_CONTAINS(log, "-M -S ");
-    CHECK_CONTAINS(log, "-R /tmp/winless-");
+    CHECK_CONTAINS(log, "-R /tmp/winmore-");
     CHECK_CONTAINS(log, "-O exit");
     CHECK(log_has("-S "));
     sse_close(page);
@@ -125,7 +125,7 @@ static void t_a_remote_open_rings_the_bell_and_the_desktop_opens_the_window(void
 
 static void t_ssh_options_pass_to_the_connection_and_the_command_runs_there(void) {
     setup_fakes();
-    char *out = make_script("echo-bell.sh", "#!/bin/sh\necho \"bell=$WINLESS_BELL\" > \"$FAKE_LOG.env\"\n");
+    char *out = make_script("echo-bell.sh", "#!/bin/sh\necho \"bell=$WINMORE_BELL\" > \"$FAKE_LOG.env\"\n");
     pid_t pid = spawn_ssh((char *const[]){ "-p", "2222", "-o", "Compression=no", "-vAt", "-e", "~", "me@fakehost", out, NULL });
     CHECK_INT(wait_exit(pid, 30), 0);
     char *log = slurp(g_log);
@@ -133,7 +133,7 @@ static void t_ssh_options_pass_to_the_connection_and_the_command_runs_there(void
     CHECK_CONTAINS(log, " -A -e ~ -t me@fakehost export ");         /* ... except those about the shell session itself, which go to the session */
     char p[760]; snprintf(p, sizeof p, "%s.env", g_log);
     char *env = slurp(p);
-    CHECK_CONTAINS(env, "bell=/tmp/winless-");                 /* ... and the command sees the bell's address */
+    CHECK_CONTAINS(env, "bell=/tmp/winmore-");                 /* ... and the command sees the bell's address */
     free(env); free(log);
 }
 
@@ -183,24 +183,24 @@ static void copy_file(const char *from, const char *to) {
     fwrite(d, 1, n, f); fclose(f); chmod(to, 0755); free(d);
 }
 
-/* The host already has a winless that knows the bell: use it, upload nothing. */
-static void t_a_host_with_its_own_winless_is_left_alone(void) {
+/* The host already has a winmore that knows the bell: use it, upload nothing. */
+static void t_a_host_with_its_own_winmore_is_left_alone(void) {
     setup_fakes();
-    char *probe = make_script("which.sh", "#!/bin/sh\ncommand -v winless > \"$FAKE_LOG.which\"\n");
+    char *probe = make_script("which.sh", "#!/bin/sh\ncommand -v winmore > \"$FAKE_LOG.which\"\n");
     pid_t pid = spawn_ssh((char *const[]){ "fakehost", probe, NULL });
     CHECK_INT(wait_exit(pid, 30), 0);
     char *log = slurp(g_log);
     CHECK_INT(lines_with(log, "mkdir -p"), 0);                 /* nothing was uploaded */
     char p[760]; snprintf(p, sizeof p, "%s.which", g_log);
     char *which = slurp(p);
-    CHECK_CONTAINS(which, "/rbin/winless");                    /* the shell still sees the host's own */
+    CHECK_CONTAINS(which, "/rbin/winmore");                    /* the shell still sees the host's own */
     free(which); free(log);
 }
 
-/* A host whose winless knows the bell but cannot find its page (a copy built for another prefix) is passed over: ours is uploaded. */
-static void t_a_host_winless_that_cannot_find_its_page_is_passed_over(void) {
+/* A host whose winmore knows the bell but cannot find its page (a copy built for another prefix) is passed over: ours is uploaded. */
+static void t_a_host_winmore_that_cannot_find_its_page_is_passed_over(void) {
     setup_fakes();
-    char rpath[1000]; snprintf(rpath, sizeof rpath, "%s/rbin/winless", tmp_dir());
+    char rpath[1000]; snprintf(rpath, sizeof rpath, "%s/rbin/winmore", tmp_dir());
     FILE *mock = fopen(rpath, "w");
     if (!mock) FAIL("cannot write the mock");
     fputs("#!/bin/sh\nif [ \"$1\" = --features ]; then echo bell; fi\n", mock); fclose(mock); chmod(rpath, 0755);
@@ -208,37 +208,37 @@ static void t_a_host_winless_that_cannot_find_its_page_is_passed_over(void) {
     char dist[400], plat[600], bin[700];
     snprintf(dist, sizeof dist, "%s/rdist", tmp_dir()); mkdir(dist, 0755);
     snprintf(plat, sizeof plat, "%s/%s-%s", dist, u.sysname, u.machine); mkdir(plat, 0755);
-    snprintf(bin, sizeof bin, "%s/winless", plat); copy_file(g_bin, bin);
-    setenv("WINLESS_REMOTE_DIR", dist, 1);
-    char *probe = make_script("which4.sh", "#!/bin/sh\ncommand -v winless > \"$FAKE_LOG.which\"\n");
+    snprintf(bin, sizeof bin, "%s/winmore", plat); copy_file(g_bin, bin);
+    setenv("WINMORE_REMOTE_DIR", dist, 1);
+    char *probe = make_script("which4.sh", "#!/bin/sh\ncommand -v winmore > \"$FAKE_LOG.which\"\n");
     pid_t pid = spawn_ssh((char *const[]){ "fakehost", probe, NULL });
     CHECK_INT(wait_exit(pid, 60), 0);
     char *log = slurp(g_log);
     char p[760]; snprintf(p, sizeof p, "%s.which", g_log);
     char *which = slurp(p);
-    CHECK_CONTAINS(which, ".cache/winless/remote/");             /* and is first on the shell's PATH */
-    CHECK_INT(lines_with(log, "rm -f '/tmp/winless-") >= 1, 1);  /* the session's own socket on the host is removed at the end */
+    CHECK_CONTAINS(which, ".cache/winmore/remote/");             /* and is first on the shell's PATH */
+    CHECK_INT(lines_with(log, "rm -f '/tmp/winmore-") >= 1, 1);  /* the session's own socket on the host is removed at the end */
     free(which); free(log);
 }
 
-/* A host with no winless gets ours: uploaded once (byte for byte), put first on the shell's PATH, and reused by later sessions. */
-static void t_a_host_without_winless_gets_ours_uploaded_once(void) {
+/* A host with no winmore gets ours: uploaded once (byte for byte), put first on the shell's PATH, and reused by later sessions. */
+static void t_a_host_without_winmore_gets_ours_uploaded_once(void) {
     setup_fakes();
     setenv("FAKE_REMOTE_PATH", "/usr/bin:/bin", 1);            /* nothing installed there */
     struct utsname u; if (uname(&u)) FAIL("uname failed");
     char dist[400], plat[600], bin[700];
     snprintf(dist, sizeof dist, "%s/rdist", tmp_dir()); mkdir(dist, 0755);
     snprintf(plat, sizeof plat, "%s/%s-%s", dist, u.sysname, u.machine); mkdir(plat, 0755);
-    snprintf(bin, sizeof bin, "%s/winless", plat); copy_file(g_bin, bin);
-    setenv("WINLESS_REMOTE_DIR", dist, 1);
-    char *probe = make_script("which2.sh", "#!/bin/sh\ncommand -v winless > \"$FAKE_LOG.which\"\nwinless --features > \"$FAKE_LOG.feat\"\n");
+    snprintf(bin, sizeof bin, "%s/winmore", plat); copy_file(g_bin, bin);
+    setenv("WINMORE_REMOTE_DIR", dist, 1);
+    char *probe = make_script("which2.sh", "#!/bin/sh\ncommand -v winmore > \"$FAKE_LOG.which\"\nwinmore --features > \"$FAKE_LOG.feat\"\n");
     for (int round = 0; round < 2; round++) {
         pid_t pid = spawn_ssh((char *const[]){ "fakehost", probe, NULL });
         CHECK_INT(wait_exit(pid, 60), 0);
         char p[760]; snprintf(p, sizeof p, "%s.which", g_log);
         char *which = slurp(p);
         { size_t wl = strlen(which); while (wl && (which[wl - 1] == '\n' || which[wl - 1] == '\r')) which[--wl] = 0; }
-        CHECK_CONTAINS(which, "/.cache/winless/remote/");     /* the uploaded one comes first on PATH ... */
+        CHECK_CONTAINS(which, "/.cache/winmore/remote/");     /* the uploaded one comes first on PATH ... */
         snprintf(p, sizeof p, "%s.feat", g_log);
         char *feat = slurp(p);
         CHECK_CONTAINS(feat, "bell");                          /* ... and it runs */
@@ -252,40 +252,40 @@ static void t_a_host_without_winless_gets_ours_uploaded_once(void) {
     char *log = slurp(g_log);
     CHECK_INT(lines_with(log, "mkdir -p"), 1);                 /* the second session found it already there */
     free(log);
-    unsetenv("WINLESS_REMOTE_DIR");
+    unsetenv("WINMORE_REMOTE_DIR");
 }
 
-/* No binary for the host's platform but the host has a compiler: winless is built there from our sources, copied back into the archive, and
+/* No binary for the host's platform but the host has a compiler: winmore is built there from our sources, copied back into the archive, and
  * used; the next session needs no build.  (Skipped where `make` itself could not make a static build, since then neither can the host.) */
 static void t_a_host_with_a_compiler_builds_one_and_the_archive_keeps_it(void) {
     struct utsname u; if (uname(&u)) FAIL("uname failed");
-    char built[600]; snprintf(built, sizeof built, "remote/%s-%s/winless", u.sysname, u.machine);
-    if (access(built, X_OK) != 0 || access("winless-src.tar.gz", R_OK) != 0) { printf("     (skipped: no static build or source tarball here)\n"); return; }
+    char built[600]; snprintf(built, sizeof built, "remote/%s-%s/winmore", u.sysname, u.machine);
+    if (access(built, X_OK) != 0 || access("winmore-src.tar.gz", R_OK) != 0) { printf("     (skipped: no static build or source tarball here)\n"); return; }
     setup_fakes();
     setenv("FAKE_REMOTE_PATH", "/usr/bin:/bin", 1);
     char arch[400]; snprintf(arch, sizeof arch, "%s/archive", tmp_dir());
-    setenv("WINLESS_REMOTE_DIR", arch, 1);                     /* an empty archive: nothing for this platform yet */
-    char *probe = make_script("which3.sh", "#!/bin/sh\ncommand -v winless > \"$FAKE_LOG.which\"\nwinless --features > \"$FAKE_LOG.feat\"\n");
+    setenv("WINMORE_REMOTE_DIR", arch, 1);                     /* an empty archive: nothing for this platform yet */
+    char *probe = make_script("which3.sh", "#!/bin/sh\ncommand -v winmore > \"$FAKE_LOG.which\"\nwinmore --features > \"$FAKE_LOG.feat\"\n");
     for (int round = 0; round < 2; round++) {
         pid_t pid = spawn_ssh((char *const[]){ "fakehost", probe, NULL });
         CHECK_INT(wait_exit(pid, 240), 0);
         char p[760]; snprintf(p, sizeof p, "%s.feat", g_log);
         char *feat = slurp(p);
-        CHECK_CONTAINS(feat, "bell");                          /* the host's shell has a working winless */
+        CHECK_CONTAINS(feat, "bell");                          /* the host's shell has a working winmore */
         free(feat);
     }
-    char kept[700]; snprintf(kept, sizeof kept, "%s/%s-%s/winless", arch, u.sysname, u.machine);
+    char kept[700]; snprintf(kept, sizeof kept, "%s/%s-%s/winmore", arch, u.sysname, u.machine);
     CHECK_INT(access(kept, X_OK), 0);                          /* and the archive has the build now */
     char *log = slurp(g_log);
     CHECK_INT(lines_with(log, "src.tar.gz"), 2);               /* built once (the sources sent, then unpacked), over two sessions */
     free(log);
-    unsetenv("WINLESS_REMOTE_DIR");
+    unsetenv("WINMORE_REMOTE_DIR");
 }
 
 /* Outside a session (or with a bell nobody answers) `open` behaves as it always did: it launches the browser itself -- now on a URL carrying the secret. */
 static void t_a_dead_bell_means_a_local_window_with_the_secret(void) {
     setup_fakes();
-    setenv("WINLESS_BELL", "/nonexistent/bell.sock", 1);
+    setenv("WINMORE_BELL", "/nonexistent/bell.sock", 1);
     char *f = tmp_write("local-notes.txt", "x\n", 2);
     char outf[700]; snprintf(outf, sizeof outf, "%s/open.out", tmp_dir()); remove(outf);
     pid_t pid = fork();
@@ -308,7 +308,7 @@ static void t_a_dead_bell_means_a_local_window_with_the_secret(void) {
     CHECK_INT(wait_exit(pid, 30), 0);
     sse_close(page);
     free(blog);
-    unsetenv("WINLESS_BELL");
+    unsetenv("WINMORE_BELL");
     g_port = 0;
 }
 
@@ -320,11 +320,11 @@ int main(void) {
         { "a_failed_connection_cleans_up", t_a_failed_connection_cleans_up, 0 },
         { "options_that_would_break_the_connection_are_refused", t_options_that_would_break_the_connection_are_refused, 0 },
         { "a_forward_that_ssh_refuses_is_reported", t_a_forward_that_ssh_refuses_is_reported, 0 },
-        { "a_host_with_its_own_winless_is_left_alone", t_a_host_with_its_own_winless_is_left_alone, 0 },
-        { "a_host_without_winless_gets_ours_uploaded_once", t_a_host_without_winless_gets_ours_uploaded_once, 0 },
+        { "a_host_with_its_own_winmore_is_left_alone", t_a_host_with_its_own_winmore_is_left_alone, 0 },
+        { "a_host_without_winmore_gets_ours_uploaded_once", t_a_host_without_winmore_gets_ours_uploaded_once, 0 },
         { "a_host_with_a_compiler_builds_one_and_the_archive_keeps_it", t_a_host_with_a_compiler_builds_one_and_the_archive_keeps_it, 0 },
         { "a_dead_bell_means_a_local_window_with_the_secret", t_a_dead_bell_means_a_local_window_with_the_secret, 0 },
-        { "a_host_winless_that_cannot_find_its_page_is_passed_over", t_a_host_winless_that_cannot_find_its_page_is_passed_over, 0 },
+        { "a_host_winmore_that_cannot_find_its_page_is_passed_over", t_a_host_winmore_that_cannot_find_its_page_is_passed_over, 0 },
     };
     return run_tests(tests, sizeof tests / sizeof *tests) ? 1 : 0;
 }

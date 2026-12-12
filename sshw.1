@@ -1,25 +1,25 @@
-.TH SSHW 1 "November 2026" "winless 0.2.0" "User Commands"
+.TH SSHW 1 "November 2026" "winmore 0.2.0" "User Commands"
 .SH NAME
-sshw \- ssh, with winless working on the remote host
+sshw \- ssh, with winmore working on the remote host
 .SH SYNOPSIS
 .B sshw
 [\fIssh-options\fR] \fIhost\fR [\fIcommand\fR]
 .br
-.B winless ssh
+.B winmore ssh
 [\fIssh-options\fR] \fIhost\fR [\fIcommand\fR]
 .SH DESCRIPTION
 The person at the desktop runs
 .B sshw HOST
 and leaves that session connected; a program on HOST, including an AI assistant running there, can then open windows on the desktop with
-.B winless\ (to show text, or to ask the person questions with \fBwinless ask\fR; see winless(1)).
+.B winmore\ (to show text, or to ask the person questions with \fBwinmore ask\fR; see winmore(1)).
 .PP
 .B sshw
 is
 .BR ssh (1)
 for a person who also uses
-.BR winless (1).
+.BR winmore (1).
 It gives you the shell (or runs the command) you would get from ssh, and inside it
-.B winless open FILE
+.B winmore open FILE
 shows the file in a window on your desktop, while the editing, writing, history, git commits, filters and model revisions all happen
 on the host, next to the file. Nothing needs setting up by hand: the tunnels, the servers and the window are started when needed.
 .PP
@@ -32,10 +32,10 @@ sshw myserver
 .fi
 .RS
 A login shell on myserver. Inside it,
-.B winless open notes.txt
+.B winmore open notes.txt
 shows notes.txt in a window on your desktop, and
-.BR "winless goto 120" ,
-.B winless search ...
+.BR "winmore goto 120" ,
+.B winmore search ...
 and the other commands drive that window from the host's shell. Leaving the shell closes the connection.
 .RE
 .PP
@@ -48,7 +48,7 @@ Ordinary ssh options (\-A, \-X, \-Y, \-a, \-x, \-t, \-T and \-e apply to the she
 .RE
 .PP
 .nf
-sshw myserver 'winless open \-\-wait \-N /var/log/syslog'
+sshw myserver 'winmore open \-\-wait \-N /var/log/syslog'
 .fi
 .RS
 Run one command. \fB\-\-wait\fR keeps the session open until the window is quit; without it the command returns as soon as the window
@@ -65,10 +65,10 @@ For people who never want to think about it.
 .B sshw
 opens one ssh connection that stays up for the session (ssh's ControlMaster; you authenticate once, as usual, and your ~/.ssh/config
 applies). Through it, a private unix socket is forwarded from the host back to a small relay process on your desktop, and the host's
-shell gets $WINLESS_BELL naming that socket.
+shell gets $WINMORE_BELL naming that socket.
 .PP
 On the host,
-.B winless open
+.B winmore open
 starts its server beside the file as it always does. Having no screen, it then rings the bell: the relay forwards the server's port to
 your desktop (with
 .BR "ssh \-O forward" ,
@@ -78,36 +78,36 @@ connection and the relay.
 .SH PROCESSES THAT SSHW DID NOT START
 The shell that
 .B sshw
-starts has $WINLESS_BELL.  A program of the same account on the host that did not come from that shell (a tmux session that was already running, a service) has no such variable.  So
+starts has $WINMORE_BELL.  A program of the same account on the host that did not come from that shell (a tmux session that was already running, a service) has no such variable.  So
 .B sshw
-also forwards the same relay at /tmp/winless\-bell\-UID.sock on the host (UID that of the login account; sshd makes it mode 0600, and an old socket file is removed first), and
-.B winless
-there tries $WINLESS_BELL first and that path second.  While an
+also forwards the same relay at /tmp/winmore\-bell\-UID.sock on the host (UID that of the login account; sshd makes it mode 0600, and an old socket file is removed first), and
+.B winmore
+there tries $WINMORE_BELL first and that path second.  While an
 .B sshw
-session is connected, such a program can ring the bell and get its window on the desktop; with none connected the path does not answer and winless says no window can be opened.  With several desktops
+session is connected, such a program can ring the bell and get its window on the desktop; with none connected the path does not answer and winmore says no window can be opened.  With several desktops
 connected the last one to connect wins.  Only the same account can use it.
-.SH HOSTS WITHOUT WINLESS
+.SH HOSTS WITHOUT WINMORE
 On connecting,
 .B sshw
-asks the host what it is (uname \-sm) and whether a login shell there already finds a winless that knows about this (winless \-\-features
+asks the host what it is (uname \-sm) and whether a login shell there already finds a winmore that knows about this (winmore \-\-features
 prints "bell" and "viewer", the second meaning it can find its page). If not, it uploads its own: a static binary built for that platform, and viewer.html, into
-~/.cache/winless/remote/HASH/ on the host (once; later sessions find them there), and puts that directory first on the PATH of the
+~/.cache/winmore/remote/HASH/ on the host (once; later sessions find them there), and puts that directory first on the PATH of the
 shell it starts. The bytes travel through an ssh exec channel without a terminal, which is 8-bit clean, and the uploaded program is run
 once on the host to prove it works there.
 .PP
 The binaries live in an archive with one entry per platform, named as uname \-sm prints it with the space made a hyphen
 (Linux\-x86_64, Linux\-aarch64, Darwin\-arm64):
-~/.local/share/winless/remote/OS\-MACHINE/winless, and the copy that
+~/.local/share/winmore/remote/OS\-MACHINE/winmore, and the copy that
 .B make install
 puts under the data directory.
 .B make
-builds the static binary for the machine it runs on (it needs libc.a and libsqlite3.a) as remote/OS\-MACHINE/winless.
+builds the static binary for the machine it runs on (it needs libc.a and libsqlite3.a) as remote/OS\-MACHINE/winmore.
 .PP
 For any other platform the archive fills itself. If the host has no binary in the archive but does have a C compiler (cc, gcc or clang) with
-the sqlite3 headers and the static libc and sqlite libraries, sshw sends it the sources (winless\-src.tar.gz, made by make and installed beside
-viewer.html), builds a static winless there, copies the result back into the archive, and uses it. The next host of that kind is just an upload.
+the sqlite3 headers and the static libc and sqlite libraries, sshw sends it the sources (winmore\-src.tar.gz, made by make and installed beside
+viewer.html), builds a static winmore there, copies the result back into the archive, and uses it. The next host of that kind is just an upload.
 A binary can also be placed in the archive by hand (built on such a machine, or cross-built). If there is none and none can be built, the
-shell still starts; only winless is missing on the host, and sshw says so.
+shell still starts; only winmore is missing on the host, and sshw says so.
 .SH OPTIONS
 All of ssh's options are accepted. Those that describe the shell session itself (\-A \-a \-X \-x \-Y \-T \-t \-e) are given to the session; all
 others (\-p \-i \-J \-o \-L ...) to the connection that sshw keeps up. As with ssh, a login shell gets a terminal and a command does not,
@@ -115,55 +115,55 @@ unless \-t is given (\-T never).
 .PP
 Options that would interfere with the connection that sshw manages (\-M \-S \-N \-f \-O \-W) are refused.
 .SH REQUIREMENTS
-On the desktop: OpenSSH 6.7 or later (for forwarding a unix socket), and the browser winless uses. On the host: sshd allowing forwarding
+On the desktop: OpenSSH 6.7 or later (for forwarding a unix socket), and the browser winmore uses. On the host: sshd allowing forwarding
 (AllowTcpForwarding and AllowStreamLocalForwarding, both on by default), and a POSIX-like login shell (bash, zsh, sh; not fish or csh).
 .SH EXIT STATUS
 That of the remote shell or command, as with ssh. 1 if the connection or the setup failed, 2 if sshw was invoked incorrectly.
 .SH DIAGNOSTICS
 .TP
-.B winless: no window can be opened from this ssh session; reconnect with `winless ssh HOST'
-winless was run in a plain ssh session, not one started by sshw.
+.B winmore: no window can be opened from this ssh session; reconnect with `winmore ssh HOST'
+winmore was run in a plain ssh session, not one started by sshw.
 .TP
-.B winless: the ssh session's window helper did not answer
+.B winmore: the ssh session's window helper did not answer
 The sshw that started the shell has ended (or its relay stopped); see relay.log in the session directory.
 .TP
 .B the desktop could not open the window: ssh could not forward the port
 sshd on the host refuses forwarding (see REQUIREMENTS).
 .TP
 .B the desktop could not open the window: no browser found on the desktop
-Set WINLESS_BROWSER on the desktop.
+Set WINMORE_BROWSER on the desktop.
 .TP
-.B winless ssh: HOST has no winless and I have none built for OS MACHINE
-See HOSTS WITHOUT WINLESS: place a static build under ~/.local/share/winless/remote/. The shell still starts, without winless.
+.B winmore ssh: HOST has no winmore and I have none built for OS MACHINE
+See HOSTS WITHOUT WINMORE: place a static build under ~/.local/share/winmore/remote/. The shell still starts, without winmore.
 .SH ENVIRONMENT
 .TP
-.B WINLESS_SSH
+.B WINMORE_SSH
 The ssh program to run (default: ssh).
 .TP
-.B WINLESS_REMOTE_DIR
-Use this directory as the archive of binaries (DIR/OS\-MACHINE/winless) instead of the default places; new builds are kept there too.
+.B WINMORE_REMOTE_DIR
+Use this directory as the archive of binaries (DIR/OS\-MACHINE/winmore) instead of the default places; new builds are kept there too.
 .TP
-.B WINLESS_BELL
-Set by sshw in the host's shell: the socket the host's winless rings to ask your desktop for a window.
+.B WINMORE_BELL
+Set by sshw in the host's shell: the socket the host's winmore rings to ask your desktop for a window.
 .TP
-.B WINLESS_BROWSER
-The browser used for the window (on your desktop), as for winless.
+.B WINMORE_BROWSER
+The browser used for the window (on your desktop), as for winmore.
 .SH FILES
 .TP
-.I $XDG_RUNTIME_DIR/winless/ID/
-The session's control socket, bell socket and relay log (or /tmp/winless\-UID/ID/); removed when the session ends.
+.I $XDG_RUNTIME_DIR/winmore/ID/
+The session's control socket, bell socket and relay log (or /tmp/winmore\-UID/ID/); removed when the session ends.
 .TP
-.I ~/.cache/winless/remote/HASH/
-On the host: the uploaded winless and viewer.html.
+.I ~/.cache/winmore/remote/HASH/
+On the host: the uploaded winmore and viewer.html.
 .TP
-.I ~/.cache/winless/ports/PORT
+.I ~/.cache/winmore/ports/PORT
 On the host: a server's process id and its secret, readable by you only.
 .SH SECURITY
-Each winless server holds a random secret and refuses every request (except /ping) that does not carry it: the command line reads it from
+Each winmore server holds a random secret and refuses every request (except /ping) that does not carry it: the command line reads it from
 a file only you can read, and a window is given it in the address it is opened with. Other users of the same host cannot drive your servers
 (which can run filters and write files), nor can web pages, which are also refused by Host and Origin.
 .SH SEE ALSO
-.BR winless (1),
+.BR winmore (1),
 .BR ssh (1)
 .SH AUTHOR
 David Walther.

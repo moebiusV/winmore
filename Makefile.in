@@ -1,4 +1,4 @@
-# Makefile for winless (generated from Makefile.in by ./configure)
+# Makefile for winmore (generated from Makefile.in by ./configure)
 PACKAGE = @PACKAGE_TARNAME@
 VERSION = @PACKAGE_VERSION@
 srcdir = @srcdir@
@@ -28,37 +28,37 @@ WARN = -Wall -Wextra -Wpedantic
 DEFS = -D_POSIX_C_SOURCE=200809L -DPACKAGE_VERSION=\"$(VERSION)\" -DPKGDATADIR=\"$(pkgdatadir)\" -DPKGLIBDIR=\"$(pkglibdir)\" $(SOURCE_BUILTIN)
 SRCS = main.c client.c server.c remote.c source.c json.c util.c edit.c edits.c llm.c store.c
 OBJS = main.o client.o server.o remote.o source.o json.o util.o edit.o edits.o llm.o store.o
-DIST_FILES = main.c client.c server.c remote.c source.c json.c util.c edit.c edits.c llm.c store.c winless.h winless_source.h viewer.html winless.1 sshw.1 configure configure.ac Makefile.in \
+DIST_FILES = main.c client.c server.c remote.c source.c json.c util.c edit.c edits.c llm.c store.c winmore.h winmore_source.h viewer.html winmore.1 sshw.1 configure configure.ac Makefile.in \
              install-sh examples/questionnaire.json README.md COPYING AUTHORS NEWS ChangeLog INSTALL tests/testlib.h tests/testlib.c tests/test_unit.c \
              tests/test_server.c tests/test_cli.c tests/test_revise.c tests/test_remote.c tests/test_source.c tests/test_markdown.js
 
-all: winless remote-stamp winless-src.tar.gz
+all: winmore remote-stamp winmore-src.tar.gz
 
-winless: $(OBJS)
+winmore: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(SOURCE_LIBS) $(LIBS)
 
-# A static build for this platform, which `sshw` uploads to hosts that have no winless (remote/<Os>-<machine>/winless).  It is optional:
-# without libc.a and libsqlite3.a it is skipped, and sshw then works only on hosts that already have winless.
-remote-stamp: $(SRCS) winless.h
+# A static build for this platform, which `sshw` uploads to hosts that have no winmore (remote/<Os>-<machine>/winmore).  It is optional:
+# without libc.a and libsqlite3.a it is skipped, and sshw then works only on hosts that already have winmore.
+remote-stamp: $(SRCS) winmore.h
 	@key=`uname -sm | tr ' ' '-'`; mkdir -p remote/$$key; \
-	if $(CC) -std=c11 -static -DWL_STATIC $(DEFS) $(CPPFLAGS) $(CFLAGS) -o remote/$$key/winless $(SRCS) $(SOURCE_LIBS) $(LIBS) -lpthread -ldl >/dev/null 2>&1; then \
-	  echo "built remote/$$key/winless (what sshw uploads to hosts without winless)"; \
-	else rm -rf remote; echo "note: no static build here (needs libc.a and libsqlite3.a); sshw will work only on hosts that already have winless"; fi; \
+	if $(CC) -std=c11 -static -DWL_STATIC $(DEFS) $(CPPFLAGS) $(CFLAGS) -o remote/$$key/winmore $(SRCS) $(SOURCE_LIBS) $(LIBS) -lpthread -ldl >/dev/null 2>&1; then \
+	  echo "built remote/$$key/winmore (what sshw uploads to hosts without winmore)"; \
+	else rm -rf remote; echo "note: no static build here (needs libc.a and libsqlite3.a); sshw will work only on hosts that already have winmore"; fi; \
 	touch remote-stamp
 
-# The sources, for `sshw` to build winless on a host that has a C compiler but no binary from us (it then keeps the result in its archive).
-winless-src.tar.gz: $(SRCS) winless.h winless_source.h viewer.html
-	tar czf $@ -C $(srcdir) $(SRCS) winless.h winless_source.h viewer.html
+# The sources, for `sshw` to build winmore on a host that has a C compiler but no binary from us (it then keeps the result in its archive).
+winmore-src.tar.gz: $(SRCS) winmore.h winmore_source.h viewer.html
+	tar czf $@ -C $(srcdir) $(SRCS) winmore.h winmore_source.h viewer.html
 
-%.o: %.c winless.h winless_source.h Makefile
+%.o: %.c winmore.h winmore_source.h Makefile
 	$(CC) -std=c11 $(WARN) $(DEFS) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-# The tests are C programs (tests/*.c): unit tests of json.c/util.c, and black-box tests that start the real winless
+# The tests are C programs (tests/*.c): unit tests of json.c/util.c, and black-box tests that start the real winmore
 # binary.  `make check` builds and runs them; sh only invokes them.
 TEST_PROGS = tests/test_unit tests/test_server tests/test_cli tests/test_revise tests/test_remote tests/test_source
 TEST_OBJS = tests/testlib.o
 
-tests/%.o: tests/%.c tests/testlib.h winless.h Makefile
+tests/%.o: tests/%.c tests/testlib.h winmore.h Makefile
 	@mkdir -p tests
 	$(CC) -std=c11 $(WARN) $(DEFS) -I$(srcdir) -I$(srcdir)/tests $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
@@ -75,7 +75,7 @@ tests/test_remote: tests/test_remote.o $(TEST_OBJS) json.o util.o
 tests/test_source: tests/test_source.o $(TEST_OBJS) json.o util.o
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/test_source.o $(TEST_OBJS) json.o util.o $(LIBS)
 
-RUN_TESTS = for t in $(TEST_PROGS); do echo "== $$t"; WINLESS_SRCDIR=$(abspath $(srcdir)) WINLESS_BIN=$(CURDIR)/winless WINLESS_HTML=$(srcdir)/viewer.html ./$$t || exit 1; done
+RUN_TESTS = for t in $(TEST_PROGS); do echo "== $$t"; WINMORE_SRCDIR=$(abspath $(srcdir)) WINMORE_BIN=$(CURDIR)/winmore WINMORE_HTML=$(srcdir)/viewer.html ./$$t || exit 1; done
 
 # The viewer page is one big script; a syntax error in it would break every window, so check it when node is available.
 check-viewer:
@@ -84,31 +84,31 @@ check-viewer:
 	  echo "== tests/test_markdown.js"; node $(srcdir)/tests/test_markdown.js $(srcdir)/viewer.html; exit $$?; \
 	else echo "skip viewer script syntax and markdown tests (no node)"; fi
 
-check: winless winless-src.tar.gz check-viewer $(TEST_PROGS)
+check: winmore winmore-src.tar.gz check-viewer $(TEST_PROGS)
 	@$(RUN_TESTS)
 
 # the same tests with the program and the tests built with AddressSanitizer + UBSan
 check-asan:
 	$(MAKE) clean
-	$(MAKE) CFLAGS="-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" winless $(TEST_PROGS)
+	$(MAKE) CFLAGS="-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address,undefined" winmore $(TEST_PROGS)
 	@ASAN_OPTIONS=detect_leaks=0; export ASAN_OPTIONS; $(RUN_TESTS)
 	$(MAKE) clean
 
 install: all
 	$(srcdir)/install-sh -d $(DESTDIR)$(bindir) $(DESTDIR)$(pkgdatadir) $(DESTDIR)$(mandir)/man1
-	$(INSTALL_PROGRAM) winless $(DESTDIR)$(bindir)/winless
+	$(INSTALL_PROGRAM) winmore $(DESTDIR)$(bindir)/winmore
 	$(INSTALL_DATA) $(srcdir)/viewer.html $(DESTDIR)$(pkgdatadir)/viewer.html
 	$(srcdir)/install-sh -d $(DESTDIR)$(includedir) $(DESTDIR)$(pkglibdir)/sources
-	$(INSTALL_DATA) $(srcdir)/winless_source.h $(DESTDIR)$(includedir)/winless_source.h
-	$(INSTALL_DATA) $(srcdir)/winless.1 $(DESTDIR)$(mandir)/man1/winless.1
+	$(INSTALL_DATA) $(srcdir)/winmore_source.h $(DESTDIR)$(includedir)/winmore_source.h
+	$(INSTALL_DATA) $(srcdir)/winmore.1 $(DESTDIR)$(mandir)/man1/winmore.1
 	$(INSTALL_DATA) $(srcdir)/sshw.1 $(DESTDIR)$(mandir)/man1/sshw.1
-	$(INSTALL_DATA) winless-src.tar.gz $(DESTDIR)$(pkgdatadir)/winless-src.tar.gz
-	ln -sf winless $(DESTDIR)$(bindir)/sshw
-	for d in remote/*/; do [ -f "$${d}winless" ] || continue; \
-	  $(srcdir)/install-sh -d $(DESTDIR)$(pkgdatadir)/$${d}; $(INSTALL_PROGRAM) "$${d}winless" $(DESTDIR)$(pkgdatadir)/$${d}winless; done
+	$(INSTALL_DATA) winmore-src.tar.gz $(DESTDIR)$(pkgdatadir)/winmore-src.tar.gz
+	ln -sf winmore $(DESTDIR)$(bindir)/sshw
+	for d in remote/*/; do [ -f "$${d}winmore" ] || continue; \
+	  $(srcdir)/install-sh -d $(DESTDIR)$(pkgdatadir)/$${d}; $(INSTALL_PROGRAM) "$${d}winmore" $(DESTDIR)$(pkgdatadir)/$${d}winmore; done
 
 uninstall:
-	rm -f $(DESTDIR)$(bindir)/winless $(DESTDIR)$(bindir)/sshw $(DESTDIR)$(mandir)/man1/winless.1 $(DESTDIR)$(mandir)/man1/sshw.1
+	rm -f $(DESTDIR)$(bindir)/winmore $(DESTDIR)$(bindir)/sshw $(DESTDIR)$(mandir)/man1/winmore.1 $(DESTDIR)$(mandir)/man1/sshw.1
 	rm -rf $(DESTDIR)$(pkgdatadir)
 
 dist:
@@ -120,7 +120,7 @@ dist:
 	@echo "created $(PACKAGE)-$(VERSION).tar.gz"
 
 clean:
-	rm -f winless $(OBJS) $(TEST_PROGS) tests/*.o remote-stamp winless-src.tar.gz
+	rm -f winmore $(OBJS) $(TEST_PROGS) tests/*.o remote-stamp winmore-src.tar.gz
 	rm -rf remote
 
 distclean: clean

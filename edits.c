@@ -7,7 +7,7 @@
  * Edits that share a line are grouped into one island (the unit the author accepts or rejects).
  */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
+#include "winmore.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -7,7 +7,7 @@
  * be brought back.  Statements are always prepared and bound, never built from text.
  */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
+#include "winmore.h"
 #include <sqlite3.h>
 #include <stdio.h>
 #include <string.h>
@@ -20,12 +20,12 @@ static const char *fail(sqlite3 *db, const char *what) {
 }
 
 static const char *open_db(sqlite3 **db) {
-    char dir[1024]; winless_data_dir(dir, sizeof dir);
-    char path[1100]; snprintf(path, sizeof path, "%s/winless.db", dir);
+    char dir[1024]; winmore_data_dir(dir, sizeof dir);
+    char path[1100]; snprintf(path, sizeof path, "%s/winmore.db", dir);
     if (sqlite3_open_v2(path, db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL) != SQLITE_OK) {
         const char *e = fail(*db, "cannot open the annotation database"); sqlite3_close(*db); *db = NULL; return e;
     }
-    sqlite3_busy_timeout(*db, 3000);                      /* several winless servers may use the file at once */
+    sqlite3_busy_timeout(*db, 3000);                      /* several winmore servers may use the file at once */
     const char *schema =
         "CREATE TABLE IF NOT EXISTS annotations ("
         " id INTEGER PRIMARY KEY AUTOINCREMENT,"

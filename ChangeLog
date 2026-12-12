@@ -1,3 +1,8 @@
+2026-12-11  David Walther
+
+	* Renamed winless to winmore throughout (files, man page, header winmore.h and winmore_source.h, environment variables, data and cache directories; util.c moves an old
+	  ~/.local/share/winless to the new name once).  propose / review comment, reply, drop, undecide, wait; FILE.state.json (server.c, client.c, edits.c, tests/test_revise.c).
+
 2026-12-05  David Walther
 
 	* server.c: form validation accepts the type `image` (needs "src": a data:image/ URI or an http(s) address).  viewer.html: the form renders it

@@ -1,6 +1,6 @@
-# winless: the six modes, one grammar  (draft spec for the author to read; becomes a section of winless(1))
+# winmore: the six modes, one grammar  (draft spec for the author to read; becomes a section of winmore(1))
 
-Aim: an experienced vi user is never surprised.  Where winless differs from vi it says so below,
+Aim: an experienced vi user is never surprised.  Where winmore differs from vi it says so below,
 with the reason, and it differs in as few places as it can.
 
 ## The shape
@@ -34,7 +34,7 @@ mode Esc only clears a half-typed command.  `q` never leaves a mode by accident:
   Shift-Enter makes a new line.
 
 ## NORMAL  (as shipped; nothing taken away)
-All of vim as winless has it: operators `d c y`, `p`, `x`, `r`, `J`, `.` not yet, `:s`, `i a I A o O`
+All of vim as winmore has it: operators `d c y`, `p`, `x`, `r`, `J`, `.` not yet, `:s`, `i a I A o O`
 into INSERT, `v V` (and `Ctrl-v`, which is the same as `v`) into VISUAL, `gr` asks a model to
 address your notes and opens REVIEW with its answer.
 
@@ -57,7 +57,7 @@ accident is worse than one you retype.  The one exception is FORM, where the ans
 see below.
 
 ## REVIEW  (the editor's mode: I propose, you decide)
-Opened by a program (`winless propose FILE`) or by `gr`.  The text is shown unchanged with each
+Opened by a program (`winmore propose FILE`) or by `gr`.  The text is shown unchanged with each
 change I propose underlined and tinted blue (the current one barred in the margin; accepted green,
 dropped grey, awaiting my reply amber).  The bottom pane, a quarter of the window, shows the
 replacement with the changed words picked out, why, the source, and the discussion.
@@ -96,7 +96,7 @@ Two levels, so that scrolling is never lost:
 *Differs from ANNOTATE:* in a form the answer is saved as you type (a quarter of a second after
 each change), so Esc has nothing to discard and keeps the text.  This is the only place Esc keeps.
 
-## Where winless differs from vi, in one list
+## Where winmore differs from vi, in one list
 1. Esc returns to the window's base mode, which is REVIEW or FORM in those windows, not always NORMAL.
 2. REVIEW switches the text-changing keys off and gives `d c o Space Enter y n` their review meanings.
 3. In VISUAL `a` annotates, so vim's visual text objects `a?` are not available.

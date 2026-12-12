@@ -1,11 +1,11 @@
-/* server.c -- the winless HTTP/SSE server: one thread, one poll() loop.
+/* server.c -- the winmore HTTP/SSE server: one thread, one poll() loop.
  * Copyright (C) 2026 David Walther.  GPL-3.0-or-later.
  *
  * Endpoints:  GET /  /ping  /content  /status  /wait  /events (Server-Sent Events)    POST /event  /cmd
  */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
-#include "winless_source.h"
+#include "winmore.h"
+#include "winmore_source.h"
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <time.h>
@@ -254,7 +254,7 @@ static void h_index(conn *c) {
     char *html = read_file(viewer_html_path(), &len);
     if (!html) {
         char tried[2048], msg[2200]; viewer_html_find(tried, sizeof tried);
-        snprintf(msg, sizeof msg, "cannot read viewer.html (looked in: %s; set WINLESS_HTML)", tried);
+        snprintf(msg, sizeof msg, "cannot read viewer.html (looked in: %s; set WINMORE_HTML)", tried);
         respond_err(c, 500, msg); return;
     }
     respond(c, 200, "text/html; charset=utf-8", html, len);
@@ -324,7 +324,7 @@ static void text_changed(void) {                    /* tell every page to re-rea
 /* Write the text to the file by way of a temporary file in the same directory, so a crash cannot leave half a file. */
 static const char *write_atomic(const char *path, const char *data, size_t len) {
     size_t pl = strlen(path);
-    char *tmp = xmalloc(pl + 16); snprintf(tmp, pl + 16, "%s.winless.tmp", path);
+    char *tmp = xmalloc(pl + 16); snprintf(tmp, pl + 16, "%s.winmore.tmp", path);
     FILE *f = fopen(tmp, "wb");
     if (!f) { free(tmp); return "cannot create the temporary file next to the original"; }
     int ok = fwrite(data, 1, len, f) == len && fflush(f) == 0 && fsync(fileno(f)) == 0;
@@ -340,12 +340,12 @@ static const char *write_atomic(const char *path, const char *data, size_t len) 
 
 /* ------------------------------------------------------------------------------------------------ history
  * Every write first keeps what it is about to replace, so any write can be undone later with `revert` -- and a revert is a write,
- * so it keeps what it replaces too.  Snapshots live in ~/.local/share/winless/history/<hash>-<name>/NNNNNN.<time>.prev */
+ * so it keeps what it replaces too.  Snapshots live in ~/.local/share/winmore/history/<hash>-<name>/NNNNNN.<time>.prev */
 static void history_dir(const char *path, char *buf, size_t n) {
     unsigned long long h = 1469598103934665603ULL;                       /* FNV-1a of the full path */
     for (const char *p = path; *p; p++) { h ^= (unsigned char)*p; h *= 1099511628211ULL; }
     const char *base = strrchr(path, '/'); base = base ? base + 1 : path;
-    char dir[1024]; winless_data_dir(dir, sizeof dir);
+    char dir[1024]; winmore_data_dir(dir, sizeof dir);
     char hd[1100]; snprintf(hd, sizeof hd, "%s/history", dir); mkdir(hd, 0755);
     char nm[80]; size_t k = 0; for (; base[k] && k < 60; k++) nm[k] = (base[k] == '/' || base[k] == '%') ? '_' : base[k]; nm[k] = 0;
     snprintf(buf, n, "%s/%016llx-%s", hd, h, nm); mkdir(buf, 0755);
@@ -449,7 +449,7 @@ static const char *run_filter(const char *cmd, const char *cwd, const char *in, 
         dup2(pin[0], 0); dup2(pout[1], 1); dup2(perr[1], 2);
         for (int fd = 3; fd < 1024; fd++) close(fd);                  /* not the listening socket, not the clients */
         if (cwd && *cwd && chdir(cwd) != 0) { /* run where we are */ }
-        if (H.path) setenv("WINLESS_FILE", H.path, 1);
+        if (H.path) setenv("WINMORE_FILE", H.path, 1);
         execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
         _exit(127);
     }
@@ -572,7 +572,7 @@ static struct {
     rv_thread *thr; long comments;                                /* a discussion per change; how many comments the author has made in all */
     char *state_path;                                             /* where decisions and discussions are kept as they happen (a program's proposals only) */
 } RV;
-static char g_backend[16];                                        /* set with the `backend` command; else $WINLESS_BACKEND; else claude */
+static char g_backend[16];                                        /* set with the `backend` command; else $WINMORE_BACKEND; else claude */
 
 static void rv_clear(void) {
     free(RV.error); free(RV.raw); free(RV.base);
@@ -604,7 +604,7 @@ static const char *job_start(char *const argv[], const char *input, size_t inlen
     if (pipe(pin) < 0) return "cannot start the model command";
     if (pipe(pout) < 0) { close(pin[0]); close(pin[1]); return "cannot start the model command"; }
     if (pipe(perr) < 0) { close(pin[0]); close(pin[1]); close(pout[0]); close(pout[1]); return "cannot start the model command"; }
-    char dir[1024]; winless_data_dir(dir, sizeof dir);
+    char dir[1024]; winmore_data_dir(dir, sizeof dir);
     pid_t pid = fork();
     if (pid < 0) { close(pin[0]); close(pin[1]); close(pout[0]); close(pout[1]); close(perr[0]); close(perr[1]); return "cannot start the model command"; }
     if (pid == 0) {
@@ -646,7 +646,7 @@ static void rv_job_done(int status, int timed_out, const sb_t *out, const sb_t *
     snprintf(tail, sizeof tail, "%s", err->s + from);
     for (size_t i = strlen(tail); i > 0 && (tail[i - 1] == '\n' || tail[i - 1] == '\r' || tail[i - 1] == ' '); i--) tail[i - 1] = 0;
     char msg[600];
-    if (timed_out) { rv_fail("the model did not answer in time (raise $WINLESS_LLM_TIMEOUT, in seconds, if the file is large)"); return; }
+    if (timed_out) { rv_fail("the model did not answer in time (raise $WINMORE_LLM_TIMEOUT, in seconds, if the file is large)"); return; }
     if (status == 127) { snprintf(msg, sizeof msg, "cannot run the model command: %s", tail); rv_fail(msg); return; }
     if (status != 0) { snprintf(msg, sizeof msg, "the model command failed (exit %d)%s%s", status, tail[0] ? ": " : "", tail); rv_fail(msg); return; }
     edit_item *e; size_t n;
@@ -768,7 +768,7 @@ static void revise_command(const jv *v, sb_t *r) {
     if (RV.state == RV_READY) { put_result(r, "there is a review waiting: finish it (Enter) or cancel it (Esc) first"); return; }
     rv_clear();
     RV.base = xstrndup(H.text, H.textlen); RV.baselen = H.textlen; RV.base_dirty = is_dirty();
-    const char *which = json_gets(v, "backend", NULL); if (!which || !*which) which = g_backend[0] ? g_backend : getenv("WINLESS_BACKEND");
+    const char *which = json_gets(v, "backend", NULL); if (!which || !*which) which = g_backend[0] ? g_backend : getenv("WINMORE_BACKEND");
     if (!which || !*which) which = "claude";
     snprintf(RV.backend, sizeof RV.backend, "%s", which);
     snprintf(RV.scope, sizeof RV.scope, "%s", json_get(v, "id") ? "note" : json_get(v, "r1") ? "selection" : "file");
@@ -777,18 +777,18 @@ static void revise_command(const jv *v, sb_t *r) {
     if (err) { sb_free(&annjson); rv_clear(); put_result(r, err); return; }
     if (RV.nann == 0) { sb_free(&annjson); rv_clear(); put_result(r, "no open notes to revise (mark text with n or s first)"); return; }
     sb_t user; sb_init(&user); llm_user_message(&user, H.text, H.textlen, annjson.s); sb_free(&annjson);
-    const char *cmd = getenv("WINLESS_LLM"); sb_t reqjson; sb_init(&reqjson);
+    const char *cmd = getenv("WINMORE_LLM"); sb_t reqjson; sb_init(&reqjson);
     char **argv = NULL; char *shargv[4]; char *const *runargv = NULL; const char *input = NULL; size_t inlen = 0;
     if (cmd && *cmd) {                                            /* any command: the request as JSON on stdin, the reply on stdout */
         snprintf(RV.backend, sizeof RV.backend, "custom");
-        llm_request_json(&reqjson, llm_system_prompt(), user.s, user.len, getenv("WINLESS_MODEL"));
+        llm_request_json(&reqjson, llm_system_prompt(), user.s, user.len, getenv("WINMORE_MODEL"));
         shargv[0] = "/bin/sh"; shargv[1] = "-c"; shargv[2] = (char *)cmd; shargv[3] = NULL; runargv = shargv; input = reqjson.s; inlen = reqjson.len;
     } else if (!strcmp(RV.backend, "claude")) {
-        argv = llm_claude_argv(llm_system_prompt(), getenv("WINLESS_MODEL"), getenv("WINLESS_EFFORT")); runargv = argv; input = user.s; inlen = user.len;
+        argv = llm_claude_argv(llm_system_prompt(), getenv("WINMORE_MODEL"), getenv("WINMORE_EFFORT")); runargv = argv; input = user.s; inlen = user.len;
     } else if (!strcmp(RV.backend, "api")) {
         sb_free(&user); sb_free(&reqjson); rv_clear(); put_result(r, "the api backend is not built yet: use the claude backend (:set backend claude)"); return;
     } else { sb_free(&user); sb_free(&reqjson); rv_clear(); put_result(r, "the backend must be claude or api"); return; }
-    const char *tmo = getenv("WINLESS_LLM_TIMEOUT"); double timeout = tmo && atof(tmo) > 0 ? atof(tmo) : 900;
+    const char *tmo = getenv("WINMORE_LLM_TIMEOUT"); double timeout = tmo && atof(tmo) > 0 ? atof(tmo) : 900;
     err = job_start(runargv, input, inlen, timeout);
     llm_free_argv(argv); sb_free(&user); sb_free(&reqjson);
     if (err) { rv_clear(); put_result(r, err); return; }
@@ -960,8 +960,8 @@ static int git_ok(const char *cmd, sb_t *out) {
     return ok;
 }
 static int git_file_is_clean(void) {                              /* in a repository, tracked, and no uncommitted changes */
-    return git_ok("git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git ls-files --error-unmatch -- \"$WINLESS_FILE\" >/dev/null 2>&1 "
-                  "&& test -z \"$(git status --porcelain -- \"$WINLESS_FILE\")\"", NULL);
+    return git_ok("git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git ls-files --error-unmatch -- \"$WINMORE_FILE\" >/dev/null 2>&1 "
+                  "&& test -z \"$(git status --porcelain -- \"$WINMORE_FILE\")\"", NULL);
 }
 
 static void review_finish(sb_t *r) {
@@ -1011,16 +1011,16 @@ static void review_finish(sb_t *r) {
             if (!clean) snprintf(note, sizeof note, "written; not committed (not a git file, or it had uncommitted changes)");
             else {
                 const char *slash = strrchr(H.path, '/'); char msg[300];
-                snprintf(msg, sizeof msg, "winless: revision of %s (%ld of %zu changes accepted)", slash ? slash + 1 : H.path, acc, RV.nisl);
-                setenv("WINLESS_MSG", msg, 1);
-                int ok = git_ok("git add -- \"$WINLESS_FILE\" && git commit -q -m \"$WINLESS_MSG\" -- \"$WINLESS_FILE\"", NULL);
-                unsetenv("WINLESS_MSG");
+                snprintf(msg, sizeof msg, "winmore: revision of %s (%ld of %zu changes accepted)", slash ? slash + 1 : H.path, acc, RV.nisl);
+                setenv("WINMORE_MSG", msg, 1);
+                int ok = git_ok("git add -- \"$WINMORE_FILE\" && git commit -q -m \"$WINMORE_MSG\" -- \"$WINMORE_FILE\"", NULL);
+                unsetenv("WINMORE_MSG");
                 if (!ok) snprintf(note, sizeof note, "written; the git commit failed");
                 else { sb_t h; sb_init(&h); git_ok("git rev-parse --short HEAD", &h); while (h.len && (h.s[h.len - 1] == '\n' || h.s[h.len - 1] == ' ')) h.s[--h.len] = 0; snprintf(commit, sizeof commit, "%s", h.s); sb_free(&h); snprintf(note, sizeof note, "written and committed"); }
             }
         }
     }
-    store_add_review(H.path, RV.backend, getenv("WINLESS_MODEL"), RV.scope, done_ids.s, acc, rej, pend, written, commit[0] ? commit : NULL, note);
+    store_add_review(H.path, RV.backend, getenv("WINMORE_MODEL"), RV.scope, done_ids.s, acc, rej, pend, written, commit[0] ? commit : NULL, note);
     rv_save(1);                                                   /* the record of what was decided stays beside the proposals */
     sb_printf(r, "{\"ok\":true,\"accepted\":%ld,\"rejected\":%ld,\"pending\":%ld,\"changed\":%s,\"written\":%s,\"commit\":", acc, rej, pend, changed ? "true" : "false", written ? "true" : "false");
     if (commit[0]) json_put_string(r, commit, strlen(commit)); else sb_puts(r, "null");
@@ -1111,7 +1111,7 @@ static void source_hook(const jv *v, sb_t *r) {
 }
 
 /* The page asks to run the window's hook: Enter on an entry of a list opens it in this same window.  The command line was fixed by whoever ran
- * `winless open --hook CMD`; the page supplies only the argument that replaces {}, and that is limited to letters, digits and _ . : - so nothing
+ * `winmore open --hook CMD`; the page supplies only the argument that replaces {}, and that is limited to letters, digits and _ . : - so nothing
  * can be injected.  The command's output comes back as {"ok":true,"text":...}; the page shows it and `q` returns to the list. */
 static void hook_command(const jv *v, sb_t *r) {
     if (H.src) { source_hook(v, r); return; }
@@ -1123,10 +1123,10 @@ static void hook_command(const jv *v, sb_t *r) {
     sb_t cmd; sb_init(&cmd);
     for (const char *p = H.hook; *p; p++) { if (p[0] == '{' && p[1] == '}') { sb_puts(&cmd, arg); p++; } else sb_putc(&cmd, *p); }
     sb_t out, er; sb_init(&out); sb_init(&er); int status = 0;
-    const char *txt = json_gets(v, "text", NULL);              /* free text: only in $WINLESS_TEXT, never in the command line */
-    if (txt && strlen(txt) < 1024) setenv("WINLESS_TEXT", txt, 1); else unsetenv("WINLESS_TEXT");
+    const char *txt = json_gets(v, "text", NULL);              /* free text: only in $WINMORE_TEXT, never in the command line */
+    if (txt && strlen(txt) < 1024) setenv("WINMORE_TEXT", txt, 1); else unsetenv("WINMORE_TEXT");
     const char *err = run_filter(cmd.s, NULL, "", 0, 60, &out, &er, &status);
-    unsetenv("WINLESS_TEXT");
+    unsetenv("WINMORE_TEXT");
     sb_free(&cmd);
     if (!err && status != 0) {
         while (er.len && (er.s[er.len - 1] == '\n' || er.s[er.len - 1] == '\r')) er.s[--er.len] = 0;
@@ -1141,7 +1141,7 @@ static void hook_command(const jv *v, sb_t *r) {
     sb_free(&out); sb_free(&er);
 }
 
-/* ---- the question form (`winless ask`): radio buttons, checkboxes, text, scales, notes ---- */
+/* ---- the question form (`winmore ask`): radio buttons, checkboxes, text, scales, notes ---- */
 static const char *form_validate(const jv *f) {
     static char msg[160];
     if (!f || f->t != J_OBJ) return "the form must be a JSON object";
@@ -1176,8 +1176,8 @@ static void iso_now(char *buf, size_t n) {
     strftime(buf, n, "%Y-%m-%dT%H:%M:%S.000Z", &tm);
 }
 
-/* When a form ends (submitted, cancelled, or its window closed) the questions and the answers are kept: always in forms.jsonl in winless's data directory, and
- * through a recorder: $WINLESS_FORM_RECORDER if set, else `chronicle record-form` if chronicle is installed (it files them as a thread of the platform winless in the
+/* When a form ends (submitted, cancelled, or its window closed) the questions and the answers are kept: always in forms.jsonl in winmore's data directory, and
+ * through a recorder: $WINMORE_FORM_RECORDER if set, else `chronicle record-form` if chronicle is installed (it files them as a thread of the platform winmore in the
  * conversation archive, found by index, view and search, and carried by sync).  Best effort: a failure is reported in the answers ("record") but changes nothing. */
 static void form_record(const char *state) {
     if (!H.form || H.form_logged) return;
@@ -1193,12 +1193,12 @@ static void form_record(const char *state) {
     sb_puts(&j, ",\"context\":"); sb_puts(&j, H.formctx ? H.formctx : "{}");
     sb_puts(&j, "}");
     sb_t msg; sb_init(&msg);
-    char dir[512]; winless_data_dir(dir, sizeof dir);
+    char dir[512]; winmore_data_dir(dir, sizeof dir);
     char file[600]; snprintf(file, sizeof file, "%s/forms.jsonl", dir);
     FILE *fp = fopen(file, "a");
     if (fp) { fwrite(j.s, 1, j.len, fp); fputc('\n', fp); fclose(fp); sb_printf(&msg, "kept in %s", file); }
     else sb_puts(&msg, "could not write forms.jsonl");
-    const char *rec = getenv("WINLESS_FORM_RECORDER");
+    const char *rec = getenv("WINMORE_FORM_RECORDER");
     const char *cmd = (rec && *rec) ? rec : "command -v chronicle >/dev/null 2>&1 && chronicle record-form";
     sb_t out, er; sb_init(&out); sb_init(&er); int st = 0;
     const char *err = run_filter(cmd, NULL, j.s, j.len, 30, &out, &er, &st);
@@ -1317,7 +1317,7 @@ static void h_cmd(conn *c, const char *body, size_t blen) {
         sb_t res; sb_init(&res);
         sb_puts(&res, "{\"ok\":false,\"error\":");
         sb_t msg; sb_init(&msg);
-        sb_printf(&msg, "unsaved changes in %s (write them with :w or `winless write`, or add --force to discard them)", H.name);
+        sb_printf(&msg, "unsaved changes in %s (write them with :w or `winmore write`, or add --force to discard them)", H.name);
         json_put_string(&res, msg.s, msg.len); sb_free(&msg);
         sb_putc(&res, '}'); json_free(v); respond_json(c, &res); return;
     }
@@ -1454,7 +1454,7 @@ static void try_request(conn *c) {
     for (char *p = line_end + 2; p < hdr_end + 2;) {
         char *e = strstr(p, "\r\n"); if (!e) break;
         if (!strncasecmp(p, "content-length:", 15)) { unsigned long long v = strtoull(p + 15, NULL, 10); if (v > MAX_BODY) { respond_err(c, 400, "body too large"); return; } clen = (size_t)v; }
-        else if (!strncasecmp(p, "x-winless-token:", 16)) {
+        else if (!strncasecmp(p, "x-winmore-token:", 16)) {
             const char *val = p + 16; while (val < e && *val == ' ') val++;
             if (token_matches(val, (size_t)(e - val))) authed = 1;
         } else if (!strncasecmp(p, "cookie:", 7)) {
@@ -1497,8 +1497,8 @@ static int make_listener(int port) {
     return s;
 }
 
-/* Every server records its port in ~/.cache/winless/ports/PORT (its pid inside), so `winless windows` can find them all. */
-static void registry_file(int port, char *buf, size_t n) { winless_port_file(port, buf, n, 1); }
+/* Every server records its port in ~/.cache/winmore/ports/PORT (its pid inside), so `winmore windows` can find them all. */
+static void registry_file(int port, char *buf, size_t n) { winmore_port_file(port, buf, n, 1); }
 static void registry_add(int port) {                              /* line 1: the pid; line 2: the secret (so the file is private to the user) */
     char f[1300]; registry_file(port, f, sizeof f);
     unlink(f);
@@ -1513,10 +1513,10 @@ int server_run(int port, double idle_secs) {
     sa.sa_handler = on_term; sigaction(SIGTERM, &sa, NULL); sigaction(SIGINT, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
     hub_init();
-    if (!token_make(g_token, sizeof g_token)) { fprintf(stderr, "winless: cannot make a secret (/dev/urandom)\n"); return 1; }
+    if (!token_make(g_token, sizeof g_token)) { fprintf(stderr, "winmore: cannot make a secret (/dev/urandom)\n"); return 1; }
     int ls = make_listener(port);
-    if (ls < 0) { fprintf(stderr, "winless: cannot listen on 127.0.0.1:%d: %s\n", port, strerror(errno)); return 1; }
-    printf("winless %s serving on http://127.0.0.1:%d/\n", PACKAGE_VERSION, port); fflush(stdout);
+    if (ls < 0) { fprintf(stderr, "winmore: cannot listen on 127.0.0.1:%d: %s\n", port, strerror(errno)); return 1; }
+    printf("winmore %s serving on http://127.0.0.1:%d/\n", PACKAGE_VERSION, port); fflush(stdout);
     registry_add(port);
     g_idle_secs = idle_secs; g_listen_port = port;
     double last_busy = now_monotonic();                             /* for idle_secs: the last time a window was connected or edits were unsaved */

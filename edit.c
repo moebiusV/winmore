@@ -5,7 +5,7 @@
  * A range is [begin, end): the end position is not included.  The text is assumed to be valid UTF-8 (the CLI cleans it).
  */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
+#include "winmore.h"
 #include <string.h>
 
 /* Code points in the first n bytes of s that are lead bytes. */
