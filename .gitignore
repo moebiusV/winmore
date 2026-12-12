@@ -14,3 +14,4 @@ tests/test_revise
 /remote-stamp
 tests/test_remote
 tests/test_source
+tests/test_store

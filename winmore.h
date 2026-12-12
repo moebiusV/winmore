@@ -58,12 +58,18 @@ void edit_endpos(long r1, long c1, const char *repl, size_t rlen, long *r2, long
 
 /* ---- store.c ---- (the annotation database; each returns NULL on success, else an error message) */
 const char *store_add(const char *file, long r1, long c1, long r2, long c2, const char *scope, const char *selected,
-                      const char *paragraphs, const char *note, const char *kind, long *id);   /* r1 == 0: no position (scope "file"); kind: note | slop | keep */
+                      const char *paragraphs, const char *note, const char *kind, const char *text, size_t textlen, long *id);   /* text: what the note was made against (kept, its id in `base`) */   /* r1 == 0: no position (scope "file"); kind: note | slop | keep */
 const char *store_set_status(long id, const char *status);
 const char *store_add_review(const char *file, const char *backend, const char *model, const char *scope, const char *annotations,
                              long accepted, long rejected, long pending, int written, const char *commit, const char *note);                      /* open | done */
 const char *store_list_json(sb_t *out, const char *file, int include_deleted);  /* a JSON array; file == NULL: every file */
 const char *store_set_deleted(long id, int deleted);                            /* hide a note, or bring it back */
+void store_set_actor(const char *who);                                          /* who makes the next changes, for the journal (default "winmore") */
+void store_text_id(const char *p, size_t n, char *buf, size_t bn);              /* the content id of a text (a note's base) */
+const char *store_text_get(const char *id, char **data, size_t *len);           /* the text a note was made against (caller frees); NULL data if not kept */
+const char *store_state_dump(long upto, sb_t *out);                             /* the notes and reviews as they are (upto < 0) or as the journal says they were after entry upto */
+const char *store_journal_head(long *seq);                                      /* the number of the newest journal entry (0: none) */
+const char *store_journal_json(sb_t *out, long limit);                          /* the last `limit` entries (0: all), as a JSON array */
 
 /* ---- edits.c ---- (the model's proposed edits: parse, verify, group into islands, apply) */
 typedef struct {

@@ -789,6 +789,21 @@ static void print_awaiting(const jv *j, int json) {          /* the changes the 
         else printf("change %.0f%s%s%s: %s\n", json_getnum(it, "n", 0), json_gets(it, "id", NULL) ? " (" : "", json_gets(it, "id", NULL) ? json_gets(it, "id", NULL) : "", json_gets(it, "id", NULL) ? ")" : "", json_gets(last, "text", NULL));
     }
 }
+/* journal [--limit N] [--verify]: what changed the notes, when and by whom; --verify replays the whole journal and compares it with the notes as they are */
+static int cmd_journal(int port, int argc, char **argv) {
+    long limit = 0; int verify = 0;
+    for (int i = 0; i < argc; i++) { if (!strcmp(argv[i], "--verify")) verify = 1; else if (!strcmp(argv[i], "--limit") && i + 1 < argc) limit = atol(argv[++i]); else { fprintf(stderr, "usage: winmore journal [--limit N] [--verify]\n"); return 2; } }
+    sb_t b; sb_init(&b); sb_printf(&b, "{\"cmd\":\"journal\",\"limit\":%ld,\"verify\":%s}", limit, verify ? "true" : "false");
+    jv *j = ask(port, &b, "journal"); if (!j) return 1;
+    if (verify) { int m = json_getbool(j, "match", 0); printf("%s: the journal (%.0f entries) %s the notes as they are\n", m ? "ok" : "MISMATCH", json_getnum(j, "head", 0), m ? "replays to" : "does NOT replay to"); json_free(j); return m ? 0 : 1; }
+    const jv *items = json_get(j, "items");
+    for (size_t i = 0; items && i < items->n; i++) {
+        const jv *it = items->items[i];
+        printf("%.0f  %s  %-8s  %s %.0f  %s\n", json_getnum(it, "seq", 0), json_gets(it, "ts", NULL), json_gets(it, "who", NULL), json_gets(it, "table", NULL), json_getnum(it, "key", 0), json_gets(it, "op", NULL));
+    }
+    json_free(j);
+    return 0;
+}
 static int cmd_review(int port, int argc, char **argv) {
     const char *act = argc > 0 ? argv[0] : "status"; long n = 0; const char *text = NULL;
     if (!strcmp(act, "wait")) {                                    /* wait [--json] [--timeout S]: until the author has a comment I have not answered, or the review ends */
@@ -945,6 +960,7 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
     if (!strcmp(cmd, "history")) return cmd_history(port);
     if (!strcmp(cmd, "revise")) return cmd_revise(port, ac, av);
     if (!strcmp(cmd, "propose")) return cmd_propose(port, ac, av);
+    if (!strcmp(cmd, "journal")) return cmd_journal(port, ac, av);
     if (!strcmp(cmd, "review")) return cmd_review(port, ac, av);
     if (!strcmp(cmd, "backend")) return cmd_backend(port, ac, av);
     if (!strcmp(cmd, "annotate")) return cmd_annotate(port, ac, av);

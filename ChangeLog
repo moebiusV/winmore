@@ -1,5 +1,11 @@
 2026-12-11  David Walther
 
+	* store.c, winmore.h: the journal (tables journal, journal_ctx, texts; triggers made from the tables' own columns and made again when they change; every change is one
+	  transaction that names who makes it; rows that pre-date the journal enter as 'import', rows changed by a new column as 'schema'); annotations.base = the content id of the
+	  text the note was made against, the text kept once in texts; store_state_dump, store_journal_head, store_journal_json, store_text_get, store_set_actor.
+	  server.c, client.c: the journal command (`winmore journal [--limit N] [--verify]`).  tests/test_store.c: 300 random operations replayed to every step, the journal and
+	  the kept texts refuse edits, an old database is taken over, a new column is journalled.
+
 	* Renamed winless to winmore throughout (files, man page, header winmore.h and winmore_source.h, environment variables, data and cache directories; util.c moves an old
 	  ~/.local/share/winless to the new name once).  propose / review comment, reply, drop, undecide, wait; FILE.state.json (server.c, client.c, edits.c, tests/test_revise.c).
 

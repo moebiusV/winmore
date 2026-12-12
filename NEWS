@@ -1,6 +1,10 @@
 winless NEWS -- history of user-visible changes
 
 * Unreleased
+  The notes database keeps a journal: every insert, update and delete of the notes and the reviews is written by triggers inside the database (time, who,
+  table, key, the row before and after), the journal cannot be edited or deleted from, and the notes can be rebuilt as they were after any entry.  A note records
+  the text it was made against (`base`; the text itself is kept once in the database), so a note can be shown on its own revision.  `winmore journal [--limit N]
+  [--verify]` lists the entries, or replays the whole journal and compares it with the notes as they are.  An older database is taken over, its rows entered as 'import'.
   Renamed from winless to winmore (the program, its repository, its man page, WINMORE_* environment variables and ~/.local/share/winmore).  The data directory of the old name
   (annotations, history, forms) is moved to the new name the first time the new program runs.  `winmore propose FILE.json` opens a program's own list of edits as a review with a
   discussion per change; `review comment|reply|drop|undecide|wait`; decisions are kept in FILE.state.json.

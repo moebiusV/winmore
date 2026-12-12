@@ -133,6 +133,9 @@ Choose the model backend for this server.
 .B annotations [\-\-all] [\-\-deleted]
 List the notes on this file (or on every file); \-\-deleted includes hidden ones.
 .TP
+.B journal [\-\-limit N] [\-\-verify]
+List the journal of the notes (every change, its time and who made it), the last N entries; with \-\-verify replay the whole journal and compare it with the notes as they are (exit 1 if they differ).
+.TP
 .B unannotate [\-\-restore] ID
 Hide a note, or with \-\-restore bring it back. Nothing is ever removed from the database.
 .TP
@@ -259,6 +262,13 @@ is a note on the whole file (scope
 .BR file ,
 no position). Notes on text are underlined where they were made, as long as the text there is still what was selected;
 notes on paragraphs put a mark in the margin.
+Each note also records the text it was made against (its content id, in the column
+.BR base ;
+the text itself is kept once in the database), so a note can be shown on its own revision.
+The database keeps a journal: triggers inside it write every insert, update and delete of the notes and reviews (time, who, table, key, the row before and after) to the table
+.BR journal ,
+which cannot be edited or deleted from, so the notes as they were after any entry can be rebuilt.  A change made by another program is recorded as made by
+.BR external .
 .B :annotations
 lists them, ]a and [a jump to the next and previous (wrapping around), and
 .B :unannotate N

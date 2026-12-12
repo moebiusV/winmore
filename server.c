@@ -539,7 +539,7 @@ static void annotate_command(const jv *v, sb_t *r) {
         else if (last == r1) { scope = "text"; size_t bl = b - a; if (bl && H.text[a + bl - 1] == '\n') bl--; sel = xstrndup(H.text + a, bl); }
         else { scope = "paragraphs"; snprintf(paras, sizeof paras, "%ld-%ld", r1, last); }
     }
-    err = store_add(H.path, r1, c1, r2, c2, scope, sel, paras[0] ? paras : NULL, note ? note : "", kind, &id);
+    err = store_add(H.path, r1, c1, r2, c2, scope, sel, paras[0] ? paras : NULL, note ? note : "", kind, H.text, H.textlen, &id);
     free(sel);
     if (err) { put_result(r, err); return; }
     const char *m = "{\"cmd\":\"reload\"}"; broadcast(m, strlen(m));        /* pages redraw their annotations */
@@ -1260,6 +1260,19 @@ static void edit_command(const char *cmd, const jv *v, sb_t *r) {
         const char *e = store_list_json(&an, json_getbool(v, "all", 0) ? NULL : H.path, json_getbool(v, "deleted", 0));
         if (e) put_result(r, e); else { sb_puts(r, "{\"ok\":true,\"items\":"); sb_put(r, an.s, an.len); sb_putc(r, '}'); }
         sb_free(&an);
+    } else if (!strcmp(cmd, "journal")) {                /* the journal of the notes: the last entries, or --verify: replay it to the end and compare with the live state */
+        sb_t a, b, out; sb_init(&a); sb_init(&b); sb_init(&out);
+        if (json_getbool(v, "verify", 0)) {
+            long head = 0; const char *e = store_journal_head(&head);
+            if (!e) e = store_state_dump(head, &a);
+            if (!e) e = store_state_dump(-1, &b);
+            if (e) put_result(r, e);
+            else sb_printf(r, "{\"ok\":true,\"head\":%ld,\"match\":%s}", head, a.len == b.len && !memcmp(a.s, b.s, a.len) ? "true" : "false");
+        } else {
+            const char *e = store_journal_json(&out, (long)json_getnum(v, "limit", 0));
+            if (e) put_result(r, e); else { sb_puts(r, "{\"ok\":true,\"items\":"); sb_put(r, out.s, out.len); sb_putc(r, '}'); }
+        }
+        sb_free(&a); sb_free(&b); sb_free(&out);
     } else if (!strcmp(cmd, "unannotate")) {
         const char *e = store_set_deleted((long)json_getnum(v, "id", 0), !json_getbool(v, "restore", 0));
         if (!e) { const char *m = "{\"cmd\":\"reload\"}"; broadcast(m, strlen(m)); }
@@ -1323,7 +1336,8 @@ static void h_cmd(conn *c, const char *body, size_t blen) {
     }
     if (!strcmp(cmd, "edit") || !strcmp(cmd, "undo") || !strcmp(cmd, "redo") || !strcmp(cmd, "write") || !strcmp(cmd, "history") || !strcmp(cmd, "revert")
         || !strcmp(cmd, "revise") || !strcmp(cmd, "propose") || !strcmp(cmd, "review") || !strcmp(cmd, "backend") || !strcmp(cmd, "hook")
-        || !strcmp(cmd, "filter") || !strcmp(cmd, "annotate") || !strcmp(cmd, "annotations") || !strcmp(cmd, "unannotate")) {
+        || !strcmp(cmd, "filter") || !strcmp(cmd, "annotate") || !strcmp(cmd, "annotations") || !strcmp(cmd, "unannotate") || !strcmp(cmd, "journal")) {
+        store_set_actor(json_gets(v, "by", NULL));
         sb_t res; sb_init(&res); edit_command(cmd, v, &res); json_free(v); respond_json(c, &res); return;
     }
     if (!strcmp(cmd, "form")) { sb_t res; sb_init(&res); form_command(v, &res); json_free(v); respond_json(c, &res); return; }
