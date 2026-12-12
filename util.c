@@ -76,11 +76,14 @@ void winmore_data_dir(char *buf, size_t n) {
     for (char *p = tmp + 1; *p; p++) if (*p == '/') { *p = 0; mkdir(tmp, 0755); *p = '/'; }
     /* The program was called winless until 2026-12-11: its data (notes, history, forms) moves to the new name, once, and is never lost. */
     struct stat st; char old[1100]; snprintf(old, sizeof old, "%.*s/winless", (int)(strrchr(buf, '/') - buf), buf);
-    if (stat(buf, &st) != 0 && stat(old, &st) == 0 && rename(old, buf) == 0) {
-        char o2[1200], n2[1200];
-        snprintf(o2, sizeof o2, "%s/winless.db", buf); snprintf(n2, sizeof n2, "%s/winmore.db", buf); if (stat(n2, &st) != 0) (void)rename(o2, n2);
-        snprintf(o2, sizeof o2, "%s/winless.db-wal", buf); snprintf(n2, sizeof n2, "%s/winmore.db-wal", buf); (void)rename(o2, n2);
-        snprintf(o2, sizeof o2, "%s/winless.db-shm", buf); snprintf(n2, sizeof n2, "%s/winmore.db-shm", buf); (void)rename(o2, n2);
+    if (stat(old, &st) == 0) {
+        static const char *const item[][2] = { { "winless.db", "winmore.db" }, { "winless.db-wal", "winmore.db-wal" }, { "winless.db-shm", "winmore.db-shm" },
+                                               { "history", "history" }, { "forms.jsonl", "forms.jsonl" }, { "sources", "sources" } };
+        mkdir(buf, 0755);
+        for (size_t k = 0; k < sizeof item / sizeof *item; k++) {          /* only what the new directory does not have yet; nothing is overwritten */
+            char o2[1300], n2[1300]; snprintf(o2, sizeof o2, "%s/%s", old, item[k][0]); snprintf(n2, sizeof n2, "%s/%s", buf, item[k][1]);
+            if (stat(o2, &st) == 0 && (stat(n2, &st) != 0 || (S_ISREG(st.st_mode) && st.st_size == 0))) (void)rename(o2, n2);
+        }
     }
     mkdir(buf, 0755);
 }
