@@ -12,30 +12,29 @@
 	  server.c, client.c: the journal command (`winmore journal [--limit N] [--verify]`).  tests/test_store.c: 300 random operations replayed to every step, the journal and
 	  the kept texts refuse edits, an old database is taken over, a new column is journalled.
 
-	* Renamed winless to winmore throughout (files, man page, header winmore.h and winmore_source.h, environment variables, data and cache directories; util.c moves an old
-	  ~/.local/share/winless to the new name once).  propose / review comment, reply, drop, undecide, wait; FILE.state.json (server.c, client.c, edits.c, tests/test_revise.c).
+	* util.c moves the data directory of an earlier version to ~/.local/share/winmore once.  propose / review comment, reply, drop, undecide, wait; FILE.state.json (server.c, client.c, edits.c, tests/test_revise.c).
 
 2026-12-05  David Walther
 
 	* server.c: form validation accepts the type `image` (needs "src": a data:image/ URI or an http(s) address).  viewer.html: the form renders it
-	  as a picture with an optional caption, only for data:image png/jpeg/gif/webp or http(s) sources, 94vw wide.  winless.1: documents it.
+	  as a picture with an optional caption, only for data:image png/jpeg/gif/webp or http(s) sources, 94vw wide.  winmore.1: documents it.
 
 2026-11-19  David Walther
 
-	* util.c: viewer_html_find (viewer_html_path uses it): $WINLESS_HTML, PKGDATADIR, beside the executable, ../share/winless beside it, then the user's data
+	* util.c: viewer_html_find (viewer_html_path uses it): $WINMORE_HTML, PKGDATADIR, beside the executable, ../share/winmore beside it, then the user's data
 	  directory; a static binary built here and copied to another machine used to look only in this machine's PKGDATADIR and served "cannot read viewer.html".
 	* client.c: ensure_window refuses to open a window when there is no page (names the places looked at); the "did not connect" message no longer blames
 	  Windows when the window was asked for through the sshw bell.  server.c: the 500 names the places.
-	* main.c: --features lists `viewer` when the page is found.  remote.c: the host probe needs bell and viewer, else sshw uploads its own winless;
+	* main.c: --features lists `viewer` when the page is found.  remote.c: the host probe needs bell and viewer, else sshw uploads its own winmore;
 	  the session's random bell socket on the host is removed when the session ends.
-	* tests: test_unit viewer_page_lookup; test_remote a_host_winless_that_cannot_find_its_page_is_passed_over.  winless.1, sshw.1, README.md, NEWS.
+	* tests: test_unit viewer_page_lookup; test_remote a_host_winmore_that_cannot_find_its_page_is_passed_over.  winmore.1, sshw.1, README.md, NEWS.
 
 2026-11-18  ask / answers: a question form window (radio, checkbox, text, scale, note; required; comment boxes), server-held answers, submit / cancel events,
 	`ask --wait` prints the answers (exit 0 submitted, 3 cancelled, 1 closed).  Form validation names the faulty question.  Tests: test_server, test_cli.
 
 2026-11-18  sshw: the interactive shell was started through run_capture, whose pipes gave it no terminal and threw its output away; run_plain now inherits the terminal.
 	The exec channels (uname probe, uploads, build) run with -T, so RequestTTY yes in ssh_config no longer prints 'Pseudo-terminal will not be allocated' for each.
-	The relay is also forwarded at /tmp/winless-bell-UID.sock on the host, and winless there falls back to it when $WINLESS_BELL is unset: a winless that sshw's shell did not
+	The relay is also forwarded at /tmp/winmore-bell-UID.sock on the host, and winmore there falls back to it when $WINMORE_BELL is unset: a winmore that sshw's shell did not
 	start (a tmux session already running) can ring the desktop's bell.  The old socket file is removed first (sshd does not replace one).
 
 2026-11-17  David Walther
@@ -43,7 +42,7 @@
 	* viewer.html: sortSpec (o + d c r p t, capital reverses), sortFromWords (:sort KEY [reverse]), mkView (viewArg's mk, now shared), sortView,
 	  sortList; `o` is the sort prefix in a list with a hook (pendingKey handles the letter), `:sort`, vfTitle names `sort`, hint row `o sort`, F1 help.
 	* tests/test_markdown.js: the letters and their directions, :sort parsing, the arguments sorting asks for, and that P keeps the order.
-	* winless.1: o and :sort.
+	* winmore.1: o and :sort.
 
 2026-11-17  David Walther
 
@@ -54,19 +53,19 @@
 	  row (#hints, --hintsh added to the heights of #view, #panel and #help), `:set hints` / `:set nohints`.  .ol-own keeps the bar on
 	  the entry the cursor is in, .cur-row bars the cursor's row in a log or a list's body.  F1 help lists these.  status --json: geom.outline.pos, .hints.
 	* tests/test_markdown.js: entry and message numbering, barPos, hintKeys per view, and a check that no `case` label hides in a // comment.
-	* winless.1: the bottom rows of a list; ? and :.
+	* winmore.1: the bottom rows of a list; ? and :.
 
 2026-11-17  David Walther
 
-	* winless_source.h (new), source.c (new): the source interface (struct wl_source: open, fetch, close; ABI 1) and the
+	* winmore_source.h (new), source.c (new): the source interface (struct wl_source: open, fetch, close; ABI 1) and the
 	  loader: a built-in source (-DWL_BUILTIN_SOURCE, ./configure --with-source=NAME:LIBDIR) or dlopen of NAME.so from
-	  $WINLESS_SOURCE_DIR, the data directory's sources/, or PKGLIBDIR/sources (not in a static build, -DWL_STATIC).
+	  $WINMORE_SOURCE_DIR, the data directory's sources/, or PKGLIBDIR/sources (not in a static build, -DWL_STATIC).
 	* server.c: `settings.source` on load attaches a source (a bad one refuses the load, the window is untouched); the hook
 	  command goes to the source when there is one (no shell; argument up to 4096 bytes, text up to 64 KB, passed as is);
 	  the page is told hook = "source" so Enter works.
 	* client.c: open --source NAME:SPEC (not with --hook).  main.c: --features lists source and source:NAME.
-	* Makefile.in, configure.ac: source.c, --with-source, -ldl, PKGLIBDIR, install of winless_source.h and the sources
-	  directory, tests/test_source.c.  winless.1: LISTS AND SOURCES (--outline, --stream, --hook, --source).
+	* Makefile.in, configure.ac: source.c, --with-source, -ldl, PKGLIBDIR, install of winmore_source.h and the sources
+	  directory, tests/test_source.c.  winmore.1: LISTS AND SOURCES (--outline, --stream, --hook, --source).
 	* tests/test_source.c: a fake source library compiled by the test and loaded by the real server.
 
 2026-11-07  David Walther
@@ -86,7 +85,7 @@
 	code spans, links, escapes, strikethrough, headings, quotes, bullets, fenced blocks.  Marks are hidden, not removed; setCursor steps over them.
 	* viewer.html: box-drawing table rows (.tbl) never wrap; followCursorX scrolls sideways with the cursor; .more-l/.more-r edge bars; markdown pipe rows as
 	table-row cells (.trow); geom() reports md and tables.
-	* client.c, server.c, winless.1: new setting `markdown` (open -M/--markdown, config --markdown|--no-markdown).
+	* client.c, server.c, winmore.1: new setting `markdown` (open -M/--markdown, config --markdown|--no-markdown).
 	* viewer.html: links (bareUrls, linkAt, openLink, safeUrl): click or gx opens a markdown link or a bare http(s)/mailto address; other schemes are refused.
 	* viewer.html: outline view (olInfo, olToggle, olAll, olKey; --outline): org headings fold their body lines (display:none), Tab/l/h/Enter and z commands; the
 	cursor never rests on a hidden line.  snapshot/restore/goBack/goForward: opening an entry saves the list's state, Alt-Left / Alt-Right move through the saved
@@ -95,34 +94,33 @@
 	returns the output.  tests/test_server.c covers it, including injection attempts and a failing command.
 	* viewer.html: stream view (--stream; stHeader, viewArg, vfArg, hookOpen, narrow): message lines coloured by part, Enter/P/U/o/L/S and :narrow open narrowed views through
 	the hook with compounding filters (S.vf); marker line -*- outline -*- / -*- stream -*- tells pushView what the hook returned.
-	* server.c, client.c: setting `stream` (open --stream); the hook command passes free text only through $WINLESS_TEXT.
+	* server.c, client.c: setting `stream` (open --stream); the hook command passes free text only through $WINMORE_TEXT.
 	* viewer.html: `f` and `:limit PATTERN` (:narrow is an alias) open the list or stream limited by a pattern; the `limit` filter keeps its text across further narrowing.
 	* tests/test_markdown.js (65 tests, run by `make check` when node is present); tests/test_cli.c covers the new setting.
 
 2026-11-05  David Walther
 
-	* remote.c, sshw.1: new.  `winless ssh` / `sshw`: one ssh ControlMaster connection per session, a unix socket forwarded back to a relay on the
-	desktop (the bell), port forwards added with ssh -O forward when a host's server needs a window, a static winless uploaded to hosts without one.
+	* remote.c, sshw.1: new.  `winmore ssh` / `sshw`: one ssh ControlMaster connection per session, a unix socket forwarded back to a relay on the
+	desktop (the bell), port forwards added with ssh -O forward when a host's server needs a window, a static winmore uploaded to hosts without one.
 	* server.c, client.c, util.c: per-server secret (registry file mode 0600; header, cookie or /?t=); forwarded ports accepted only with it.
 	* main.c: installed as sshw too; --features.  Makefile.in: remote-stamp builds the static binary; install links sshw.
-	* remote.c, Makefile.in: a host without a binary in the archive but with a C compiler builds winless there (sources: winless-src.tar.gz) and the
-	result is copied back into the archive (~/.local/share/winless/remote/OS-MACHINE/).  Session options (-A -X -t ...) go to the shell, the rest to the connection.
+	* remote.c, Makefile.in: a host without a binary in the archive but with a C compiler builds winmore there (sources: winmore-src.tar.gz) and the
+	result is copied back into the archive (~/.local/share/winmore/remote/OS-MACHINE/).  Session options (-A -X -t ...) go to the shell, the rest to the connection.
 	* tests/test_remote.c: fake ssh and browser; bell, options, upload-once, build-and-archive, cleanup.  tests/test_server.c: the secret.
 
 2026-11-03  David Walther
 
-	* client.c: launch the window with a dedicated --user-data-dir (%LOCALAPPDATA%\\winless\\profile, $WINLESS_PROFILE overrides):
+	* client.c: launch the window with a dedicated --user-data-dir (%LOCALAPPDATA%\\winmore\\profile, $WINMORE_PROFILE overrides):
 	an already-running Edge ignored --start-fullscreen, leaving a normal window with a title bar.
-	* Renamed winview to winless (command, sources, man page, tests, environment variables, cache directory).
 
-	* main.c, client.c, server.c, json.c, util.c, winless.h: rewrite in C (from the Python script); poll() event loop,
+	* main.c, client.c, server.c, json.c, util.c, winmore.h: rewrite in C (from the Python script); poll() event loop,
 	hand-written HTTP/1.1 + Server-Sent Events server, small JSON parser/writer.
 	* configure.ac, Makefile.in, install-sh: autoconf build; make check, check-asan, install, uninstall, dist.
 	* tests/*.c: C test suite (testlib + unit + server + CLI tests); replaces the pytest suite.
 	* viewer.html: page up undoes page down exactly.
-	* winless.1, README, INSTALL, NEWS: updated.
+	* winmore.1, README, INSTALL, NEWS: updated.
 
-	* winless, viewer.html: initial version.
+	* winmore, viewer.html: initial version.
 	* configure, Makefile.in: GNU-style build and install (./configure && make && make install).
-	* winless.1: manual page.
-	* tests/test_winless.py: pytest suite for the server, the event stream and the CLI.
+	* winmore.1: manual page.
+	* tests/test_winmore.py: pytest suite for the server, the event stream and the CLI.

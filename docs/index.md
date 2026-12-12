@@ -20,7 +20,7 @@ The window is small, chromeless and **keyboard driven**: the paging of **more**,
 
 </div>
 
-winmore (called winless until December 2026) is **three small pieces**:
+winmore is **three small pieces**:
 
 | | what it is | where it runs |
 |---|---|---|

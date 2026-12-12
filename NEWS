@@ -1,4 +1,4 @@
-winless NEWS -- history of user-visible changes
+winmore NEWS -- history of user-visible changes
 
 * Unreleased
   The six modes (MODES.md): the bar names NORMAL, INSERT, VISUAL, ANNOTATE, FORM or REVIEW and always ends with `F1 help`.  REVIEW has a pane layout for `winmore propose`: the text
@@ -11,20 +11,19 @@ winless NEWS -- history of user-visible changes
   table, key, the row before and after), the journal cannot be edited or deleted from, and the notes can be rebuilt as they were after any entry.  A note records
   the text it was made against (`base`; the text itself is kept once in the database), so a note can be shown on its own revision.  `winmore journal [--limit N]
   [--verify]` lists the entries, or replays the whole journal and compares it with the notes as they are.  An older database is taken over, its rows entered as 'import'.
-  Renamed from winless to winmore (the program, its repository, its man page, WINMORE_* environment variables and ~/.local/share/winmore).  The data directory of the old name
-  (annotations, history, forms) is moved to the new name the first time the new program runs.  `winmore propose FILE.json` opens a program's own list of edits as a review with a
+  The data directory of an earlier version (annotations, history, forms) is moved to ~/.local/share/winmore the first time this program runs.  `winmore propose FILE.json` opens a program's own list of edits as a review with a
   discussion per change; `review comment|reply|drop|undecide|wait`; decisions are kept in FILE.state.json.
   Question forms: an `image` item ("src" a data:image URI or an http(s) address, optional "caption" and "alt") shows a picture
   above the questions that is not a question itself, for a scan or a framed word to be looked at before answering; it spreads
-  to nearly the width of the window.  See QUESTION FORMS in winless(1).
-  A winless copied to another machine or prefix finds viewer.html (beside the binary, ../share/winless, or the user's data directory) instead of opening a
-  window that shows "cannot read viewer.html"; with no page, `winless ask` and `open` say where they looked and open nothing.  sshw passes over a host winless
+  to nearly the width of the window.  See QUESTION FORMS in winmore(1).
+  A winmore copied to another machine or prefix finds viewer.html (beside the binary, ../share/winmore, or the user's data directory) instead of opening a
+  window that shows "cannot read viewer.html"; with no page, `winmore ask` and `open` say where they looked and open nothing.  sshw passes over a host winmore
   that cannot find its page (`--features` now lists `viewer`) and removes the session's bell socket on the host when the session ends.
-  Question forms: `winless ask FORM.json [--wait]` opens a form of radio buttons, checkboxes, free text, scales and notes (each question may have a comment box and
-  may be required); the server keeps the answers as they are filled in, `winless answers [--wait]` prints them as JSON, and `ask --wait` returns them when the
-  form is submitted (exit 0) or cancelled (3).  Keys: j k, 1-9, Space, i, s, q q.  See QUESTION FORMS in winless(1) and examples/questionnaire.json.
+  Question forms: `winmore ask FORM.json [--wait]` opens a form of radio buttons, checkboxes, free text, scales and notes (each question may have a comment box and
+  may be required); the server keeps the answers as they are filled in, `winmore answers [--wait]` prints them as JSON, and `ask --wait` returns them when the
+  form is submitted (exit 0) or cancelled (3).  Keys: j k, 1-9, Space, i, s, q q.  See QUESTION FORMS in winmore(1) and examples/questionnaire.json.
   sshw: the shell gets the terminal (it had none and its output was discarded); the exec channels run with -T; and the relay is also forwarded at
-  /tmp/winless-bell-UID.sock so a winless that the sshw shell did not start (a tmux session) can ring the desktop's bell.
+  /tmp/winmore-bell-UID.sock so a winmore that the sshw shell did not start (a tmux session) can ring the desktop's bell.
   Sorting a list (mutt's o): `o` then d c r p t sorts by the date of the last message, the date created, rounds, platform or title (a capital
   reverses), `:sort KEY [reverse]` does the same, plain `:sort` clears it.  The viewer asks the source for the list with a `sort` filter, so
   each order is a new view (Alt-Left goes back) and P and f keep it; the bar shows `sort: rounds.desc`.  The hint row lists `o sort`.
@@ -33,40 +32,40 @@ winless NEWS -- history of user-visible changes
   the entry you are in while the cursor walks its body, and the cursor's row is barred in a log.  `?` opens the help in a list or
   a log.  Fixed: `:` and `?` did nothing in normal mode (a comment had swallowed their key bindings); a test now guards against it.
   `status --json` reports geom.outline.pos and .hints.
-  Sources: `winless open --source NAME:SPEC` lets a library answer a list's or stream's questions instead of a shell command
+  Sources: `winmore open --source NAME:SPEC` lets a library answer a list's or stream's questions instead of a shell command
   (`--hook`): no process per key press, and the argument and the free text arrive as they are (the hook allows 64 safe
-  characters and 1 KB of text).  A source is NAME.so exporting wl_source_entry() (winless_source.h, installed), found in
-  $WINLESS_SOURCE_DIR, ~/.local/share/winless/sources or the package's sources directory, or linked in with
-  `./configure --with-source=NAME:LIBDIR` -- which the static build that sshw uploads needs.  `winless --features` lists
-  source:NAME.  A source that cannot be opened refuses the load and leaves the window as it was.  A source is any library that implements winless_source.h.
-  Rendered markdown: `winless open -M` (or `config --markdown`, or `zm` / `:set markdown` in the window) draws headings, quotes, bullets, **bold**, *italic*,
+  characters and 1 KB of text).  A source is NAME.so exporting wl_source_entry() (winmore_source.h, installed), found in
+  $WINMORE_SOURCE_DIR, ~/.local/share/winmore/sources or the package's sources directory, or linked in with
+  `./configure --with-source=NAME:LIBDIR` -- which the static build that sshw uploads needs.  `winmore --features` lists
+  source:NAME.  A source that cannot be opened refuses the load and leaves the window as it was.  A source is any library that implements winmore_source.h.
+  Rendered markdown: `winmore open -M` (or `config --markdown`, or `zm` / `:set markdown` in the window) draws headings, quotes, bullets, **bold**, *italic*,
   `code`, ~~strike~~ and [links](url) as styled text.  The marks stay in the text, so search, selection and notes work on the real text, but they are hidden,
   and the cursor steps over them; `zm` shows the raw text again.  Tables drawn with box characters never wrap: h/l/arrows scroll them sideways when the cursor is
   on one (as vim's sidescroll does), an edge bar and `table <> (zh zl)` in the status bar show where a table runs on, and markdown pipe tables can be laid out as
   real table rows.  `status --json` reports the markdown and table state under geom.
   Links: a click on a markdown link or a bare http(s):// / mailto: address opens it (gx opens the one under the cursor, or the next on the line, as in vim); bare
   addresses are drawn as links.  Only http, https and mailto are ever opened.
-  Lists: `winless open --outline` folds org-style headings ("* ", "** ") with their body lines; every entry starts closed.  Tab, l and h open and close an entry,
+  Lists: `winmore open --outline` folds org-style headings ("* ", "** ") with their body lines; every entry starts closed.  Tab, l and h open and close an entry,
   za zo zc zR zM work as in vim, j and k step from entry to entry.  `--hook CMD` makes Enter run CMD with the entry's #id in place of {} and show its output in the
   same window, read-only; the list's place, open entries and scroll position are saved, Alt-Left comes back to it exactly as you left it and Alt-Right goes
   forward again (q still quits).  The id may contain only letters, digits and _ . : - so nothing can be injected into the command.
-  Streams: `winless open --stream` shows a chat log, one line per message ("[10:00] web#468 <you> text").  In a list or a stream, Enter / P / U / o / L / S and
+  Streams: `winmore open --stream` shows a chat log, one line per message ("[10:00] web#468 <you> text").  In a list or a stream, Enter / P / U / o / L / S and
   `:narrow TEXT` ask the hook for another view of the same data -- a thread whole, a platform, a speaker, a text -- in the same window; filters add up (P after U keeps
-  the speaker), Enter reads the thread whole, Alt-Left widens again.  The hook may also be given free text, which reaches the command only as $WINLESS_TEXT.
+  the speaker), Enter reads the thread whole, Alt-Left widens again.  The hook may also be given free text, which reaches the command only as $WINMORE_TEXT.
   In the thread list `/` narrows the list to matching threads (like `f` / `:limit`) and opens nothing; inside a thread or a log `/` is the ordinary text search, and a search hit
   inside a closed entry (`?`, `n`) opens that entry so the hit can be seen.  gg, G and NG now really jump to a line outside the view (the cursor used to be pulled back into it, so on
   a long file gg did nothing).  Closing entries keeps the view on the entry you were in.
-  Limit: `f` or `:limit PATTERN` (alias :narrow) narrows a list or stream with a mutt-style pattern (the hook gets it as $WINLESS_TEXT); see the help (F1).
-  Over ssh: `sshw HOST` (or `winless ssh HOST`) is ssh with winless working on the host.  One ssh connection (ControlMaster) carries a private unix
-  socket back to a relay on your desktop and, on demand, the port forward for each window; on the host `winless open` starts its server beside the file and
-  rings the bell ($WINLESS_BELL) instead of launching a browser.  A host without winless gets a static build uploaded once (make builds remote/OS-MACHINE/winless;
-  more platforms: a host with a C compiler builds one on first use and sshw keeps it in an archive, ~/.local/share/winless/remote/OS-MACHINE/).  New: sshw(1),
-  winless --features.  Options about the shell (-A -X -t ...) go to the shell session, the others to the connection.
-  Security: every server has a random secret (~/.cache/winless/ports/PORT, mode 0600); all requests but /ping must carry it (header, or a cookie obtained from
+  Limit: `f` or `:limit PATTERN` (alias :narrow) narrows a list or stream with a mutt-style pattern (the hook gets it as $WINMORE_TEXT); see the help (F1).
+  Over ssh: `sshw HOST` (or `winmore ssh HOST`) is ssh with winmore working on the host.  One ssh connection (ControlMaster) carries a private unix
+  socket back to a relay on your desktop and, on demand, the port forward for each window; on the host `winmore open` starts its server beside the file and
+  rings the bell ($WINMORE_BELL) instead of launching a browser.  A host without winmore gets a static build uploaded once (make builds remote/OS-MACHINE/winmore;
+  more platforms: a host with a C compiler builds one on first use and sshw keeps it in an archive, ~/.local/share/winmore/remote/OS-MACHINE/).  New: sshw(1),
+  winmore --features.  Options about the shell (-A -X -t ...) go to the shell session, the others to the connection.
+  Security: every server has a random secret (~/.cache/winmore/ports/PORT, mode 0600); all requests but /ping must carry it (header, or a cookie obtained from
   /?t=SECRET, which is how the window is opened).  With it a forwarded port is accepted; without it nothing is, so other users of a shared host cannot run filters
   through your server.  `open` now prints "opened on port N" at once when its output is not a terminal.
   Revising with a model: mark text (n note, s slop, K keep), then `gr` hands the open notes to a model (claude -p by default; background job,
-  Esc cancels) which answers with a list of edits.  winless verifies each edit (the text must occur exactly once and not touch a keep or
+  Esc cancels) which answers with a list of edits.  winmore verifies each edit (the text must occur exactly once and not touch a keep or
   another edit), shows the changes in place with word-level highlights, and you decide: n N y q c Y Enter Esc.  Finishing applies the
   accepted changes as one undo step, marks their notes done, and writes + commits the file if it was clean (never sweeping in your own
   uncommitted edits).  Commands: revise, review, backend; annotate --kind.  The API backend is not built yet.
@@ -78,7 +77,7 @@ winless NEWS -- history of user-visible changes
   '<> is exactly the selection.  Command: filter.
   The server refuses requests whose Host or Origin is not this machine's, so another website cannot make it edit, write or run a filter.
   Quitting a window now reaches the server again (a beacon, not a request that the closing window cancels).
-  Every write keeps the old file (~/.local/share/winless/history) so any change can be reverted: `history`, `revert [N]`, and :history /
+  Every write keeps the old file (~/.local/share/winmore/history) so any change can be reverted: `history`, `revert [N]`, and :history /
   :revert in the window.  A revert is itself a write, so it can be reverted; a write that cannot keep a copy is refused.
   One server per window: every `open` starts its own server on a port chosen at launch, so opening a window never changes another.
   New: `windows`, `open --new`, `open --here`, `stop --all`; a file already open is not opened twice; with several windows open a
@@ -95,9 +94,6 @@ winless NEWS -- history of user-visible changes
   scroll sideways when lines are chopped, Ctrl-d/u/f/b/e/y scroll, gg goes to the top. Help moved from h to F1 or :help.
 
 * Version 0.2.0
-  (This program was called winview until 2026-11-03; it is now winless -- "less" in its own Windows window.
-  Renamed: the command, man page, WINVIEW_* environment variables (now WINLESS_*), and ~/.cache/winview (now
-  ~/.cache/winless).)
   Rewritten in C (the 0.1.0 Python server and CLI are gone; viewer.html is unchanged apart from a page-up fix). One
   single-threaded poll() server, no dependencies beyond libc, builds with autoconf. Disconnected windows are noticed
   at once. The window opens full screen by default (--windowed for a normal one); it uses its own browser profile so that Edge
