@@ -69,6 +69,25 @@
   .annrow { box-shadow:inset 3px 0 0 var(--ann); }
   .annrow-slop { box-shadow:inset 3px 0 0 var(--annslop); }
   .annrow-keep { box-shadow:inset 3px 0 0 var(--annkeep); }
+  /* the review's pane layout: the text stays as it is, each proposed change is underlined in blue; the bottom pane (a quarter of the window) shows the replacement and why */
+  .rvp-line { background:rgba(76,155,255,.08); } .rvp-curow { box-shadow:inset 4px 0 0 #4c9bff; background:rgba(76,155,255,.16); }
+  .rvp-pend { background:rgba(76,155,255,.30); text-decoration:underline; text-decoration-color:#4c9bff; text-decoration-thickness:2px; text-underline-offset:3px; border-radius:2px; }
+  .rvp-acc { background:rgba(126,192,126,.32); text-decoration:underline; text-decoration-color:#7ec07e; text-decoration-thickness:2px; text-underline-offset:3px; border-radius:2px; }
+  .rvp-drop { background:rgba(150,150,150,.20); text-decoration:line-through; text-decoration-color:#999; border-radius:2px; }
+  .rvp-wait { background:rgba(224,176,80,.32); text-decoration:underline; text-decoration-color:#e0b050; text-decoration-thickness:2px; text-underline-offset:3px; border-radius:2px; }
+  #rvpane { display:none; position:absolute; left:0; right:0; bottom:calc(var(--barh,28px) + var(--hintsh,0px)); background:var(--bar); box-sizing:border-box; overflow:auto;
+            padding:6px 14px; border-top:2px solid var(--dim); font:14px/1.45 var(--font); }
+  #rvpane.focus { border-top:3px solid #4c9bff; }
+  #rvpane .pt { color:var(--dim); margin-bottom:.3em; } #rvpane .pt b { color:var(--fg); } #rvpane .pcat { color:#4c9bff; font-weight:700; }
+  #rvpane .plab { color:var(--dim); font-size:12px; margin-top:.35em; } #rvpane pre { margin:0; white-space:pre-wrap; font:inherit; }
+  #rvpane .pwhy { color:var(--fg); margin-top:.4em; } #rvpane .psrc { color:var(--dim); } #rvpane .pth { margin-top:.5em; border-top:1px solid var(--dim); padding-top:.3em; }
+  #rvpane .pme { color:#e0b050; } #rvpane .pit { color:#7ec07e; } #rvpane .pkeys { color:var(--dim); margin-top:.5em; font-size:12px; }
+  #bar .bhelp { color:var(--dim); margin-left:auto; }
+  #fbar { display:none; }
+  body.formmode #fbar { display:flex; position:fixed; left:0; right:0; bottom:0; height:28px; background:var(--bar); color:var(--fg); font:14px/28px var(--font); padding:0 10px; box-sizing:border-box; gap:16px; white-space:nowrap; overflow:hidden; z-index:5; }
+  #fbar .mode { color:#e0b050; font-weight:bold; } #fbar .dim { color:var(--dim); } #fbar .help { margin-left:auto; color:var(--dim); }
+  #fhelp { display:none; position:fixed; inset:0 0 28px 0; background:var(--bg); padding:22px 30px; overflow:auto; z-index:6; font:15px/1.5 var(--font); }
+  #fhelp b { color:#e0b050; } #fhelp td { padding:1px 18px 1px 0; vertical-align:top; }
   #panel { display:none; position:absolute; left:0; right:0; bottom:calc(var(--barh,28px) + var(--hintsh,0px)); background:var(--bar); padding:6px 10px;
            box-sizing:border-box; border-top:1px solid var(--dim); }
   #panel .title { color:var(--dim); font:12px var(--font); height:18px; }
@@ -98,7 +117,11 @@
   /* the question form (winmore ask): radio buttons, checkboxes, text, scales, notes */
   #form { display:none; }
   body.formmode #view, body.formmode #measure, body.formmode #bar, body.formmode #hints, body.formmode #panel, body.formmode #help { display:none !important; }
-  body.formmode #form { display:block; position:absolute; inset:0; overflow:auto; padding:22px 28px 60px; font:16px/1.5 var(--font, system-ui); box-sizing:border-box; }
+  body.formmode #form { display:flex; flex-direction:column; position:absolute; inset:0 0 28px 0; overflow:hidden; padding:0; font:16px/1.5 var(--font, system-ui); box-sizing:border-box; }
+  #form #fscroll { flex:1 1 auto; min-height:0; overflow:auto; padding:22px 28px 28px; scroll-padding-bottom:20px; }       /* the questions scroll here, and only here */
+  #form #fdock { flex:none; border-top:1px solid var(--dim); background:var(--bar); padding:.5em 28px .4em; }                      /* the buttons live in a pane of their own, below the scrolling one */
+  #form #fdock .f-bar { max-width:46em; margin:0 auto; padding:0; border:0; background:transparent; position:static; }
+  #form #fdock .f-keys { max-width:46em; margin:.3em auto 0; }
   #form .f-wrap { max-width:46em; margin:0 auto; }
   #form .f-title { font-size:1.55em; font-weight:700; margin:.1em 0 .3em; }
   #form .f-intro { color:var(--dim); white-space:pre-wrap; margin-bottom:1.2em; }
@@ -122,7 +145,7 @@
   #form input.f-otherin { width:24em; max-width:60%; padding:.15em .4em; margin-left:.5ch; }
   #form .f-scale { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.2em .6ch; }
   #form .f-scale label.f-opt { flex-direction:column; align-items:center; padding:.2em .5em; } #form .f-scale .f-end { color:var(--dim); font-size:.85em; padding:0 .6ch; align-self:center; }
-  #form .f-bar { position:sticky; bottom:0; background:var(--bg); border-top:1px solid var(--bar); padding:.7em 0 .3em; margin-top:1.4em; display:flex; gap:1ch; align-items:center; flex-wrap:wrap; }
+  #form .f-bar { position:static; background:var(--bg); border-top:1px solid var(--bar); padding:.7em 0 .3em; margin-top:1.4em; display:flex; gap:1ch; align-items:center; flex-wrap:wrap; }
   #form button { background:var(--bar); color:var(--fg); border:1px solid var(--dim); border-radius:4px; padding:.4em 1.2em; font:inherit; cursor:pointer; }
   #form button.f-go { background:var(--vcur, #e6c36a); color:#000; border-color:var(--vcur, #e6c36a); font-weight:600; }
   #form .f-msg { color:var(--dim); font-size:.9em; flex:1; } #form .f-done { color:#7ec07e; font-weight:700; }
@@ -136,10 +159,12 @@
 <div id="help"></div>
 <div id="flash"></div>
 <div id="form"></div>
+<div id="rvpane"></div>
 <div id="panel"><div class="title" id="ptitle"></div><textarea id="ptxt" spellcheck="false"></textarea></div>
 <div id="hints"></div>
 <div id="bar"><span class="mode" id="bmode"></span><span class="name" id="bname"></span><span class="pos" id="bpos"></span><span class="srch" id="bsrch"></span>
-  <span id="prompt"><span id="pch">/</span><input id="pin" autocomplete="off" spellcheck="false"></span></div>
+  <span id="prompt"><span id="pch">/</span><input id="pin" autocomplete="off" spellcheck="false"></span><span class="bhelp">F1 help</span></div>
+<div id="fbar"></div><div id="fhelp"></div>
 
 <script>
 "use strict";
@@ -443,6 +468,7 @@ function hintKeys() {                // pine's key hints for the view: [[key, wh
     return [["Enter", "read"], ["Tab", "fold"], ["f", "limit"], ["o", "sort"], ["P", "platform"], ["m", "log"], ["S", "stream"], ...back, ["?", "help"], ["q", "quit"]];
   }
   if (S.stream) return [["Enter", "thread"], ["P", "platform"], ["U", "speaker"], ["o", "read"], ["L", "list"], ["f", "limit"], ...back, ["?", "help"], ["q", "quit"]];
+  if (S.rv && S.rv.state === "ready" && !S.rvOff) return [["n", "next"], ["Enter", "accept"], ["d", "drop"], ["Space", "comment"], ["c", "reword"], ["o", "pane"], ["u", "undecide"], [":w", "finish"], ["F1", "help"]];
   if (S.back.length) return [["Alt-\u2190", "back to the list"], ["/", "search"], ["n", "next"], ["F1", "help"], ["q", "quit"]];      // a thread opened from a list; there ? is the backward search
   return [];
 }
@@ -478,6 +504,7 @@ function lineNode(i) {
   }
   for (const [us, ue] of bareUrls(text)) if (!ranges.some(r => us < r[1] && ue > r[0]) && !(md && md.hides.some(h => us < h[1] && ue > h[0]))) ranges.push([us, ue, "url"]);
   if (S.rvView) { const k = S.rvView.kinds[i]; if (k && k.island >= 0) { const cl = rvLineClasses(k.k, S.rv.islands[k.island].decision); if (cl) cl.split(" ").forEach(c => d.classList.add(c)); if (k.island === S.rvCur) d.classList.add("rv-cur"); } }
+  { const rc = S.rvRows && S.rvRows.get(i); if (rc) rc.split(" ").forEach(c => d.classList.add(c)); }
   { const k = annRow(i); if (k) { d.classList.add("annrow"); d.classList.add("annrow-" + k); } }
   { const vr = visRangesFor(i), cr = vr.find(r => r[2] === "vcur");       // the cursor block always shows: split other highlights around it
     for (const r of vr) if (r[2] !== "vcur") ranges.push(r);
@@ -588,7 +615,7 @@ function render() {
     const ml = view.querySelector(".more-l"), mr = view.querySelector(".more-r");
     if (ml || mr) { const t = document.createElement("span"); t.className = "end"; t.textContent = "  table " + (ml ? "◀" : " ") + (mr ? "▶" : " ") + " (zh zl)"; pos.appendChild(t); }
   }
-  $("bsrch").textContent = S.rvView ? rvDetail() : S.search ? `/${S.search.src}  ${S.matchLines.length} line${S.matchLines.length === 1 ? "" : "s"}` : "";
+  $("bsrch").textContent = (S.rvView || rvPane()) ? rvDetail() : S.search ? `/${S.search.src}  ${S.matchLines.length} line${S.matchLines.length === 1 ? "" : "s"}` : "";
   scheduleState();
 }
 
@@ -727,6 +754,15 @@ function runPrompt(ch, v) {
     if ((m = /^set backend (claude|api)$/.exec(v))) { sendCmd({ cmd: "backend", value: m[1] }).then(j => flash(j.ok ? "backend: " + m[1] : j.error)); return; }
     if ((m = /^annotate\s+(.+)$/.exec(v))) { saveAnnotation({ file: true }, m[1]).then(() => 0); return; }
     if ((m = /^unannotate(!?)\s+(\d+)$/.exec(v))) { sendCmd({ cmd: "unannotate", id: +m[2], restore: !!m[1] }).then(j => flash(j.ok ? (m[1] ? "note restored" : "note hidden") : j.error)); return; }
+    if ((m = /^review\s+(cancel|off|on)$/.exec(v))) {
+      if (!rvOn() && m[1] !== "cancel") { flash("no review is open"); return; }
+      if (m[1] === "cancel") { sendCmd({ cmd: "review", action: "cancel" }); flash("review cancelled; nothing was applied"); }
+      else { S.rvOff = m[1] === "off"; if (S.rvOff) S.rvFocus = "text"; layoutBottom(); setMode(); render(); flash(S.rvOff ? "review off: the text can be edited; the changes wait (:review on)" : "review on"); }
+      return;
+    }
+    if ((m = /^accept\s+all(?:\s+(\S+))?$/.exec(v))) { if (rvOn()) rvAcceptAll(m[1]); else flash("no review is open"); return; }
+    if ((m = /^set\s+panelines\s+(\d+)$/.exec(v))) { S.paneLines = +m[1] || null; layoutBottom(); render(); return; }
+    if (rvOn() && !S.rvOff && (v === "w" || v === "wq")) { rvFinish().then(() => { if (v === "wq") quit(); }); return; }
     if (v === "q" || v === "quit") tryQuit(false); else if (v === "q!") tryQuit(true);
     else if (v === "w") writeFile(false); else if (v === "w!") writeFile(true);
     else if (v === "history") showHistory(); else if ((m = /^revert(!?)(?:\s+(\d+))?$/.exec(v))) revertFile(m[2] ? +m[2] : 0, !!m[1]);
@@ -750,11 +786,25 @@ const WORDCH = /[\p{L}\p{N}_]/u, SPACECH = /\s/;
 function cls(ch) { return ch === undefined ? 0 : SPACECH.test(ch) ? 1 : WORDCH.test(ch) ? 2 : 3; }
 function cmpPos(a, b) { return a[0] - b[0] || a[1] - b[1]; }
 
+function modeName() {                // the six modes of MODES.md: NORMAL INSERT VISUAL ANNOTATE FORM REVIEW (FORM has its own page)
+  if (S.panel) return S.panel.kind === "annotate" ? "ANNOTATE" : "INSERT";
+  if (S.vis) return S.vis.mode === "V" ? "VISUAL LINE" : "VISUAL";
+  if (rvOn() && !S.rvOff) return "REVIEW";
+  return "NORMAL";
+}
 function setMode() {
   const pend = (S.count || "") + (S.op || "") + (S.pend || "");
-  let t = S.vis ? (S.vis.mode === "V" ? "-- VISUAL LINE --" : "-- VISUAL --") + (S.count ? " " + S.count : "") : pend ? pend + " …" : "";
-  if (S.rv && S.rv.state === "running") t = "revising… " + Math.round(S.rvElapsed || 0) + " s (Esc cancels)";
-  else if (S.rv && S.rv.state === "ready") t = S.rv.islands.length ? "-- REVIEW " + ((S.rvCur || 0) + 1) + "/" + S.rv.islands.length + " --" : "-- REVIEW: nothing to review --";
+  let t;
+  if (S.rv && S.rv.state === "running") t = "revising\u2026 " + Math.round(S.rvElapsed || 0) + " s (Esc cancels)";
+  else {
+    const name = modeName(); t = "-- " + name + " --";
+    if (rvOn() && !S.rvOff) {
+      const n = S.rv.islands.length;
+      const tag = n ? "REVIEW " + ((S.rvCur || 0) + 1) + "/" + n + (S.rvFocus === "pane" ? " [pane]" : "") + (S.rvFilter ? " [" + S.rvFilter + "]" : "") : "REVIEW: nothing to review";
+      t = name === "REVIEW" ? "-- " + tag + " --" : t + "  " + tag;
+    } else if (rvOn() && S.rvOff) t += "  (review is off: :review on)";
+    if (pend) t += "  " + pend + " \u2026";
+  }
   $("bmode").textContent = t;
 }
 function visRange() {
@@ -1065,7 +1115,7 @@ function pendingKey(k) {             // g, z and r prefixes in normal mode
   } else if (p === "o") { const spec = sortSpec(k); if (spec) sortList(spec); else if (k !== "Escape") flash("not a sort key: d c r p t"); }
   else if (p === "z") { if (k === "h") hscroll(-1); else if (k === "l") hscroll(1); else if (k === "0") hscroll(0); else if (k === "m") toggleMarkdown(); else if (S.outline) olZ(k); }
   else if (p === "!") { if (k === "!") openPrompt(":", ".!"); }                           // !! filters the current line
-  else if (p === "]" || p === "[") { if (k === "a") nextAnnotation(p === "]" ? 1 : -1); }
+  else if (p === "]" || p === "[") { if (k === "a") nextAnnotation(p === "]" ? 1 : -1); else if (k === "c" && rvOn() && !S.rvOff) rvStep(p === "]" ? 1 : -1, true); }
   else if (p === "r") {
     const r = S.cur.r, c = S.cur.c, n = takeCount();
     if (k.length === 1 && lcp(r).length > c) { const end = Math.min(c + n - 1, lcp(r).length - 1); doEdit(rangeOf("v", [r, c], [r, end]), k.repeat(end - c + 1)); }
@@ -1108,6 +1158,7 @@ function exitVisual() {
 }
 function visKey(k) {
   const v = S.vis;
+  if (rvOn() && !S.rvOff && /^[ydxcp!]$/.test(k)) { flash("reviewing: the text cannot be changed (:review off to edit)"); return true; }
   if (S.pend === "g") {
     S.pend = null; setMode();
     if (k === "g") { const row = gotoRow(0, "gg"); setCursor(row, 0); return true; }
@@ -1133,17 +1184,17 @@ function visKey(k) {
       runOp(k === "x" ? "d" : k, mode, [R.sr, R.sc], [R.er, R.ec]);                    // x deletes the selection, like d
       return true;
     }
-    case "n": {                      // a note on the selection
+    case "n": case "a": {            // a note on the selection (a is the vi-minded key; n stays as it was)
       const R = visRange(), mode = v.mode; exitVisual();
       const rg = rangeOf(mode, [R.sr, R.sc], [R.er, R.ec]);
-      openPanel("note on the selection: Ctrl-Enter saves, Esc cancels", "", txt => saveAnnotation(rg, txt)); return true;
+      openPanel("note on the selection: Enter saves, Shift-Enter new line, Esc discards (the word keep alone marks it keep)", "", txt => saveAnnotation(rg, txt), { kind: "annotate", enter: true }); return true;
     }
     case "!": { const mode = v.mode; exitVisual(); openPrompt(":", mode === "V" ? "'<,'>!" : "'<>!"); return true; }
     case "s": case "K": {            // s: this is slop (a word on why is optional); K: keep -- leave this alone
       const R = visRange(), mode = v.mode; exitVisual();
       const rg = rangeOf(mode, [R.sr, R.sc], [R.er, R.ec]);
       if (k === "K") saveAnnotation(rg, "", "keep");
-      else openPanel("slop -- what is wrong with it? (optional) Ctrl-Enter saves, Esc cancels", "", txt => saveAnnotation(rg, txt, "slop"));
+      else openPanel("slop -- what is wrong with it? (optional) Enter saves, Shift-Enter new line, Esc discards", "", txt => saveAnnotation(rg, txt, "slop"), { kind: "annotate", enter: true, allowEmpty: true });
       return true;
     }
   }
@@ -1318,6 +1369,7 @@ function nextAnnotation(dir) {       // ]a and [a: the next / previous note, wra
   setCursor(p.r, p.c); flash("#" + p.id + " " + (p.kind || "note") + (p.note ? ": " + p.note.split("\n")[0].slice(0, 160) : ""));
 }
 async function saveAnnotation(rg, txt, kind = "note") {
+  if (kind === "note" && txt.trim().toLowerCase() === "keep") { kind = "keep"; txt = ""; }   // the word keep alone is a keep mark (there is no K needed)
   if (kind === "note" && !txt.trim()) return;                                   // a slop or keep mark needs no words
   const j = await sendCmd(rg.file ? { cmd: "annotate", kind, file: true, note: txt } : { cmd: "annotate", kind, r1: rg.r1, c1: rg.c1, r2: rg.r2, c2: rg.c2, note: txt });
   flash(j.ok ? (j.kind || kind) + " " + j.id + " saved (" + j.scope + ")" : "not saved: " + j.error);
@@ -1403,18 +1455,69 @@ function rvRangesFor(i) {            // the changed words on review line i, in U
   return k.wd.map(([s, e]) => [s, e, k.k === "del" ? "wd-del" : "wd-add"]);
 }
 
+function rvOn() { return !!(S.rv && S.rv.state === "ready"); }
+function rvPane() { return rvOn() && S.rv.layout === "pane"; }
 function rvDetail() {                // the right side of the bar while reviewing: which notes caused this change, and the tally
   const rv = S.rv; if (!rv || rv.state !== "ready" || !rv.islands.length) return "";
   const is = rv.islands[S.rvCur]; if (!is) return "";
+  const tally = "   [" + rv.accepted + " accepted, " + rv.rejected + " dropped, " + rv.pending + " pending" + (rv.awaiting ? ", " + rv.awaiting + " awaiting my reply" : "") + (rv.problems.length ? ", " + rv.problems.length + " could not be applied (P)" : "") + "]";
+  if (rvPane()) return tally.trim();
   const why = is.edits.map(e => (e.annotations || [e.annotation]).map(a => "#" + a).join(" ") + (e.also ? " also" : "") + (e.why ? ": " + e.why : "")).join("; ");
-  return why + "   [" + rv.accepted + " accepted, " + rv.rejected + " rejected, " + rv.pending + " pending" + (rv.problems.length ? ", " + rv.problems.length + " could not be applied (P)" : "") + "]";
+  return why + tally;
 }
-
 function rvLeave() {                 // back to the plain document
   if (S.rvOrig) { S.lines = S.rvOrig; S.rvOrig = null; cpCache.clear(); }
-  S.rvView = null;
+  S.rvView = null; S.rvRows = null; S.rvRanges = null;
 }
-function rvEnter() {                 // show the review in place of the document
+function layoutBottom() {            // the pane and the panel share the bottom of the window; the text stops above them
+  const paneH = rvPane() ? (S.paneLines ? Math.round(S.paneLines * rowH()) + 40 : Math.round(innerHeight * 0.25)) : 0;
+  const pnl = S.panel ? S.panel.h : 0, rp = $("rvpane");
+  rp.style.display = paneH ? "block" : "none"; rp.style.height = paneH + "px"; rp.style.bottom = "calc(var(--barh,28px) + var(--hintsh,0px) + " + pnl + "px)";
+  rp.classList.toggle("focus", S.rvFocus === "pane");
+  document.documentElement.style.setProperty("--padb", (paneH + pnl) + "px");
+}
+function mark(text, ranges, cls) {
+  let out = "", pos = 0;
+  for (const [a, b] of ranges.slice().sort((x, y) => x[0] - y[0])) { if (a < pos) continue; out += fEsc(text.slice(pos, a)) + '<span class="' + cls + '">' + fEsc(text.slice(a, b)) + "</span>"; pos = b; }
+  return out + fEsc(text.slice(pos));
+}
+function rvPaneIndex() {             // which rows and words of the untouched text each change covers, and in what state
+  S.rvRows = new Map(); S.rvRanges = new Map();
+  if (!rvPane()) return;
+  S.rv.islands.forEach((is, g) => {
+    const cls = is.decision === "accepted" ? "rvp-acc" : is.decision === "rejected" ? "rvp-drop" : is.awaiting ? "rvp-wait" : "rvp-pend";
+    const wd = wordDiff(is.old, is.new), dels = splitRanges(is.old, wd.del), nl = is.old.split("\n").length;
+    for (let k = 0; k < nl; k++) {
+      const row = is.r1 - 1 + k; S.rvRows.set(row, "rvp-line" + (g === S.rvCur ? " rvp-curow" : ""));
+      let rs = (dels[k] || []).map(([a, b]) => [a, b, cls]);
+      if (!rs.length && k === 0) rs = [[0, (S.lines[row] || "").length, cls]];       // a change that only adds words: mark the line
+      S.rvRanges.set(row, (S.rvRanges.get(row) || []).concat(rs));
+    }
+  });
+}
+function rvPaneRender() {            // the bottom pane: this change, its reason, the discussion
+  const p = $("rvpane"); layoutBottom(); if (!rvPane()) return;
+  const rv = S.rv, is = rv.islands[S.rvCur], key = is ? S.rvCur + ":" + is.new + ":" + is.thread.length : "";
+  const st = key === S.rvPaneKey ? p.scrollTop : 0; S.rvPaneKey = key;
+  if (!is) { p.innerHTML = '<div class="pt">nothing to review' + (rv.problems.length ? " (P lists the " + rv.problems.length + " edits that could not be applied)" : "") + "</div>"; return; }
+  const wd = wordDiff(is.old, is.new);
+  const state = is.decision === "accepted" ? "accepted" : is.decision === "rejected" ? "dropped" : is.awaiting ? "awaiting my reply" : "undecided";
+  let h = '<div class="pt"><b>' + (S.rvCur + 1) + "/" + rv.islands.length + "</b>  " + (is.category ? '<span class="pcat">' + fEsc(is.category) + "</span>  " : "") + (is.id ? fEsc(is.id) + "  " : "") + "rows " + is.r1 + (is.r2 > is.r1 ? "-" + is.r2 : "") + "  · " + state + (is.custom ? " (your wording)" : "") + "</div>";
+  h += '<div class="plab">now</div><pre>' + mark(is.old, wd.del, "wd-del") + '</pre><div class="plab">replace with</div><pre>' + mark(is.new, wd.add, "wd-add") + "</pre>";
+  const why = is.edits.map(e => e.why).filter(Boolean).join("  /  ");
+  if (why) h += '<div class="pwhy">why: ' + fEsc(why) + "</div>";
+  if (is.source) h += '<div class="psrc">source: ' + fEsc(is.source) + "</div>";
+  if (is.thread.length) h += '<div class="pth">' + is.thread.map(m => '<div class="' + (m.from === "author" ? "pme" : "pit") + '">' + (m.from === "author" ? "you" : "me") + ": " + fEsc(m.text) + "</div>").join("") + "</div>";
+  h += '<div class="pkeys">Enter accept · d drop · Space comment · c your own wording · u undecide · n/N next undecided · ]c [c any change · t filter · o switch pane (j k scroll it) · :w finish · F1 help</div>';
+  p.innerHTML = h; p.scrollTop = st;
+}
+function rvPaneEnter() {             // the pane layout: the text is left as it is
+  const rv = S.rv; S.rvView = null;
+  if (S.rvCur == null || S.rvCur >= rv.islands.length) S.rvCur = Math.max(0, rv.islands.findIndex(i => i.decision === "pending"));
+  rvPaneIndex(); layoutBottom(); setMode(); render(); rvPaneRender();
+  if (!S.rvEntered) { S.rvEntered = true; S.rvFocus = "text"; rvGo(S.rvCur); }
+}
+function rvEnter() {                 // show the review in place of the document (the model's review)
   const rv = S.rv;
   if (!S.rvOrig) S.rvOrig = S.lines;
   S.rvView = rvBuild(S.rvOrig, rv.islands);
@@ -1423,19 +1526,37 @@ function rvEnter() {                 // show the review in place of the document
   S.vis = null; S.op = null; S.pend = null;
   rvGo(S.rvCur);
 }
-function rvGo(g) {                   // move to island g
+function rvGo(g) {                   // move to change g
   const rv = S.rv; if (!rv || !rv.islands.length) { setMode(); render(); return; }
   S.rvCur = (g + rv.islands.length) % rv.islands.length;
+  if (rvPane()) {
+    const is = rv.islands[S.rvCur]; rvPaneIndex();
+    S.top = Math.max(0, is.r1 - 2); S.off = 0; S.cur = { r: is.r1 - 1, c: 0 }; S.goalX = null;
+    setMode(); render(); rvPaneRender(); return;
+  }
   S.top = Math.max(0, S.rvView.first[S.rvCur] - 1); S.off = 0;
   S.cur = { r: S.rvView.first[S.rvCur], c: 0 }; S.goalX = null;
   setMode(); render();
 }
+function rvStep(dir, any) {          // n N: the next / previous change still undecided; ]c [c: any change (both wrap round, and respect the t filter)
+  const rv = S.rv, n = rv.islands.length; if (!n) return;
+  for (let k = 1; k <= n; k++) {
+    const g = (((S.rvCur + dir * k) % n) + n) % n, is = rv.islands[g];
+    if (S.rvFilter && is.category !== S.rvFilter) continue;
+    if (any || is.decision === "pending") { rvGo(g); return; }
+  }
+  flash(any ? "no change in that category" : "no undecided change is left (]c walks them all; :w finishes)");
+}
+function rvFocus(where) { S.rvFocus = where; layoutBottom(); setMode(); }
 async function refreshReview() {
   const j = await sendCmd({ cmd: "review", action: "status" });
   if (!j.ok) return;
-  if (j.state === "none") { const had = S.rv; S.rv = null; rvLeave(); S.rvElapsed = 0; setMode(); render(); if (had && had.state === "ready") loadContent(true); return; }
+  if (j.state === "none") { const had = S.rv; S.rv = null; rvLeave(); S.rvElapsed = 0; S.rvEntered = false; S.rvOff = false; S.rvFilter = null; S.rvFocus = "text"; layoutBottom(); setMode(); render(); if (had && had.state === "ready") loadContent(true); return; }
   S.rv = j; S.rvElapsed = j.elapsed;
-  if (j.state === "ready") { rvEnter(); if (!j.islands.length) flash(j.problems.length ? "nothing the model proposed could be applied (P lists them); Esc closes" : "the model proposed no changes; Esc closes"); }
+  if (j.state === "ready") {
+    if (j.layout === "pane") rvPaneEnter(); else { rvEnter(); layoutBottom(); }
+    if (!j.islands.length) flash(j.problems.length ? "nothing proposed could be applied (P lists them); :review cancel closes" : "no changes were proposed; :review cancel closes");
+  }
   else if (j.state === "error") {
     rvLeave(); setMode(); render();
     openPanel("the model could not help: " + j.error + "  --  Esc closes", j.raw ? "What it said:\n\n" + j.raw : "", () => {});
@@ -1450,62 +1571,93 @@ async function cancelRevise() { await sendCmd({ cmd: "review", action: "cancel" 
 async function rvDecide(action, g) {
   const j = await sendCmd({ cmd: "review", action, n: g + 1 }); if (!j.ok) flash(j.error);
 }
-function rvAdvance() {               // after deciding: on to the next island still pending, else the next one
-  const rv = S.rv; if (!rv) return;
-  for (let k = 1; k <= rv.islands.length; k++) { const g = (S.rvCur + k) % rv.islands.length; if (rv.islands[g].decision === "pending") { S.rvCur = g; return; } }
-  S.rvCur = (S.rvCur + 1) % rv.islands.length;
-}
+async function rvDecideAndStep(action, g) { await rvDecide(action, g); await refreshReview(); rvStep(1, false); }
 async function rvFinish() {
   const j = await sendCmd({ cmd: "review", action: "finish" });
   if (!j.ok) { flash(j.error); return; }
-  flash("accepted " + j.accepted + ", rejected " + j.rejected + (j.pending ? ", " + j.pending + " left undecided (rejected)" : "") + " -- " + j.note + (j.commit ? " [" + j.commit + "]" : ""));
+  flash("accepted " + j.accepted + ", dropped " + j.rejected + (j.pending ? ", " + j.pending + " left undecided (dropped)" : "") + " -- " + j.note + (j.commit ? " [" + j.commit + "]" : ""));
 }
 function rvProblems() {
   const rv = S.rv; if (!rv || !rv.problems.length) { flash("every proposed change could be applied"); return; }
-  openPanel("changes the model proposed that could not be applied (never guessed at)  --  Esc closes",
+  openPanel("changes that could not be applied (never guessed at)  --  Esc closes",
     rv.problems.map(p => "#" + p.annotation + "  " + p.problem + "\n    \"" + p.find + "\"").join("\n\n"), () => {});
 }
+async function rvAcceptAll(category) {
+  const rv = S.rv; let n = 0;
+  for (let g = 0; g < rv.islands.length; g++) { const is = rv.islands[g]; if (is.decision === "pending" && (!category || is.category === category)) { await rvDecide("accept", g); n++; } }
+  await refreshReview(); flash("accepted " + n + (category ? " in " + category : "") + " (u undoes one decision)");
+}
+function rvFilterCycle() {           // t: only the changes of one category, then the next, then all
+  const cats = [...new Set(S.rv.islands.map(i => i.category).filter(Boolean))].sort();
+  if (!cats.length) { flash("these changes have no categories"); return; }
+  const at = cats.indexOf(S.rvFilter); S.rvFilter = at + 1 < cats.length ? cats[at + 1] : (S.rvFilter ? null : cats[0]);
+  setMode(); flash(S.rvFilter ? "only " + S.rvFilter + " (t again for the next, n walks them)" : "all categories");
+}
 const RV_PASS = new Set(["h", "j", "k", "l", "w", "b", "e", "0", "$", "(", ")", "{", "}", "G", "g", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End",
-                         "PageUp", "PageDown", " ", "/", "?"]);
+                         "PageUp", "PageDown", "/", "?", ":", "v", "V", "z", "F1"]);
+function rvPaneKey(k) {              // the bottom pane has the keyboard: j k Ctrl-d Ctrl-u gg G scroll it, Esc / o / Tab give the text back
+  const p = $("rvpane"), line = 22;
+  if (S.paneG) { S.paneG = false; if (k === "g") { p.scrollTop = 0; return true; } }
+  switch (k) {
+    case "j": case "ArrowDown": p.scrollTop += line; return true;
+    case "k": case "ArrowUp": p.scrollTop -= line; return true;
+    case "g": S.paneG = true; return true;
+    case "G": p.scrollTop = p.scrollHeight; return true;
+    case "f": case "PageDown": p.scrollTop += p.clientHeight * 0.9; return true;
+    case "PageUp": p.scrollTop -= p.clientHeight * 0.9; return true;
+    case "o": case "Tab": case "Escape": rvFocus("text"); return true;
+  }
+  return false;
+}
 function rvKey(k) {                  // true when the review took the key
   const rv = S.rv, g = S.rvCur;
-  if (S.pend) return false;          // g + g or the like: the normal handler finishes it
+  if (S.rvOff || S.pend) return false;   // :review off gives the text back; g + g or ] + c: the normal handler finishes it
+  if (S.rvFocus === "pane" && rvPaneKey(k)) return true;
+  const none = !rv.islands.length;
   switch (k) {
-    case "n": rvGo(g + 1); return true;
-    case "N": rvGo(g - 1); return true;
-    case "y": case "q": {
-      if (!rv.islands.length) return true;
-      rvDecide(k === "y" ? "accept" : "reject", g); rvAdvance(); return true;
-    }
-    case "Y": sendCmd({ cmd: "review", action: "accept-all" }); return true;
-    case "c": {
-      if (!rv.islands.length) return true;
-      const is = rv.islands[g];
-      openPanel("your own wording for this change (Ctrl-Enter accepts it, Esc cancels)", is.new, async txt => {
-        await sendCmd({ cmd: "review", action: "edit", n: g + 1, text: txt }); await rvDecide("accept", g); rvAdvance();
-      });
+    case "n": rvStep(1, false); return true;
+    case "N": rvStep(-1, false); return true;
+    case "]": case "[": S.pend = k; setMode(); return true;
+    case "Enter": case "y": if (!none) rvDecideAndStep("accept", g); return true;
+    case "d": if (!none) rvDecideAndStep("drop", g); return true;
+    case "u": if (!none) { rvDecide("undecide", g); } return true;
+    case " ": {
+      if (none) return true;
+      openPanel("comment on change " + (g + 1) + ": Enter sends it to me, Shift-Enter new line, Esc discards", "", async txt => {
+        if (!txt.trim()) return;
+        const j = await sendCmd({ cmd: "review", action: "comment", n: g + 1, text: txt.trim() }); flash(j.ok ? "comment kept (amber); I will answer in the pane" : j.error);
+      }, { kind: "annotate", enter: true, small: true });
       return true;
     }
-    case "Enter": if (rv.islands.length || rv.problems.length) { rvFinish(); return true; } sendCmd({ cmd: "review", action: "cancel" }); return true;
-    case "Escape": sendCmd({ cmd: "review", action: "cancel" }); flash("review cancelled; nothing was applied"); return true;
+    case "c": {
+      if (none) return true;
+      openPanel("your own wording for change " + (g + 1) + ": Enter accepts it, Shift-Enter new line, Esc discards", rv.islands[g].new, async txt => {
+        await sendCmd({ cmd: "review", action: "edit", n: g + 1, text: txt }); await rvDecideAndStep("accept", g);
+      }, { kind: "annotate", enter: true });
+      return true;
+    }
+    case "o": case "Tab": if (rvPane()) rvFocus(S.rvFocus === "pane" ? "text" : "pane"); else flash("this review has no pane"); return true;
+    case "t": rvFilterCycle(); return true;
+    case "f": pageDown(); return true;
     case "P": rvProblems(); return true;
+    case "Escape": S.count = 0; setMode(); return true;           // Esc leaves a half-typed command; it never cancels a review (:review cancel does)
   }
   if (RV_PASS.has(k)) return false;
-  flash("reviewing: n/N next/previous, y accept, q reject, c your own wording, Y accept all, P problems, Enter finish, Esc cancel");
+  flash("reviewing: n/N next, Enter accept, d drop, Space comment, c own wording, u undecide, o pane, t filter, :w finish (F1 for all; :review off to edit)");
   return true;
 }
 
 /* the bottom panel: a larger text box for changes */
-function openPanel(title, text, onCommit) {
-  S.panel = { onCommit }; $("ptitle").textContent = title; $("ptxt").value = text;
-  const h = Math.round(innerHeight * 0.3);
-  $("panel").style.display = "block"; $("panel").style.height = h + "px"; document.documentElement.style.setProperty("--padb", h + "px");
+function openPanel(title, text, onCommit, o) {
+  o = o || {}; const h = o.small && rvPane() ? 130 : Math.round(innerHeight * 0.3);
+  S.panel = { onCommit, kind: o.kind || "insert", enter: !!o.enter, allowEmpty: !!o.allowEmpty, h }; $("ptitle").textContent = title; $("ptxt").value = text;
+  $("panel").style.display = "block"; $("panel").style.height = h + "px"; layoutBottom(); setMode();
   render(); $("ptxt").focus(); $("ptxt").setSelectionRange(text.length, text.length);
 }
-function closePanel() { S.panel = null; $("panel").style.display = "none"; document.documentElement.style.setProperty("--padb", "0px"); document.body.focus(); render(); keepCursorVisible(); }
+function closePanel() { S.panel = null; $("panel").style.display = "none"; layoutBottom(); setMode(); document.body.focus(); render(); keepCursorVisible(); }
 $("ptxt").addEventListener("keydown", e => {
   if (e.key === "Escape") { closePanel(); e.preventDefault(); }
-  else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { const f = S.panel.onCommit, t = $("ptxt").value; closePanel(); f(t); e.preventDefault(); }
+  else if (e.key === "Enter" && (e.ctrlKey || e.metaKey || (S.panel.enter && !e.shiftKey))) { const f = S.panel.onCommit, t = $("ptxt").value; closePanel(); f(t); e.preventDefault(); }   // an annotation box ends with Enter (Shift-Enter is a new line); the others with Ctrl-Enter
   e.stopPropagation();
 });
 
@@ -1572,10 +1724,11 @@ const HELP = `<h3>winmore &mdash; keys (vim, with less for scrolling)</h3><table
 <tr><td><b>3j 2w 3x 2dd d2w 5G</b></td><td>counts work as in vim</td></tr>
 <tr><td><b>p</b> / <b>u</b> / <b>Ctrl-r</b></td><td>paste after the cursor / undo (half page up when there is nothing to undo) / redo</td></tr>
 <tr><td><b>:s/a/b/g</b> <b>:%s/a/b/</b> <b>:2,5s/a/b/</b></td><td>substitute (JavaScript regex; &amp; and \\1 in the replacement); ranges % . $ N,M; from visual mode <b>:</b> offers '&lt;,'&gt;, and '&lt;&gt; means exactly the selection</td></tr>
-<tr><td><b>n</b> <b>s</b> <b>K</b> (visual)</td><td>mark the selection: <b>n</b> a note (an instruction, in the bottom panel; Ctrl-Enter saves), <b>s</b> slop (a word on why is optional), <b>K</b> keep (leave it alone) -- kept in a database, coloured by kind; <b>:annotations</b> lists them, <b>]a</b> <b>[a</b> jump between them, <b>:unannotate N</b> hides one, <b>:annotate TEXT</b> is a note on the whole file</td></tr>
+<tr><td><b>a</b> <b>s</b> (visual)</td><td>mark the selection: <b>a</b> (or <b>n</b>) adds a note, an instruction in your own words (ANNOTATE: Enter saves, Shift-Enter new line, Esc discards; the word <b>keep</b> alone marks it keep, <b>K</b> still does too), <b>s</b> slop (a word on why is optional) -- kept in the notes database, and every change to it is journalled</td></tr>
 <tr><td><b>!</b> (visual), <b>!!</b>, <b>:%!cmd</b></td><td>replace the selection / the line / a range with the output of a shell command run on it: <b>:'&lt;,'&gt;!sort</b>, <b>:'&lt;&gt;!tr a-z A-Z</b> (exactly the selection), <b>:.!fmt</b>; one undo step; nothing changes if the command fails</td></tr>
 <tr><td><b>gr</b> (visual: <b>gr</b>), <b>:revise [N]</b></td><td>ask the model to address your open notes (all of them / the ones inside the selection / note N); <b>Esc</b> cancels while it works; <b>:set backend claude|api</b></td></tr>
-<tr><td>in a review</td><td><b>n N</b> next / previous change, <b>y</b> accept, <b>q</b> reject, <b>c</b> your own wording (accepts it), <b>Y</b> accept all, <b>P</b> the changes that could not be applied, <b>Enter</b> finish (applies the accepted ones as one undo step, writes the file and commits it if it was clean), <b>Esc</b> cancel</td></tr>
+<tr><td>in a review (REVIEW mode)</td><td><b>n N</b> next / previous undecided change, <b>]c [c</b> any change, <b>Enter</b> or <b>y</b> accept, <b>d</b> drop, <b>Space</b> comment (ANNOTATE; I answer in the pane), <b>c</b> your own wording, <b>u</b> undecide, <b>t</b> filter by category, <b>P</b> the changes that could not be applied, <b>o</b> or <b>Tab</b> switch between the text and the bottom pane (<b>j k Ctrl-d Ctrl-u gg G</b> scroll it, <b>Esc</b> comes back), <b>:w</b> finish, <b>:review cancel</b>, <b>:review off</b> / <b>on</b>, <b>:accept all [category]</b>, <b>:set panelines N</b>; Esc never cancels a review; text-changing keys are off</td></tr>
+<tr><td>in a form (FORM mode)</td><td>scroll level: <b>j k n N</b> between questions, <b>Tab l i</b> enter one, <b>a</b> its comment box, <b>Enter</b> or <b>s</b> submit, <b>q q</b> cancel; inside a question: <b>Tab j k</b> walk the options, <b>Enter</b> chooses and leaves, <b>Esc</b> leaves; <b>F1</b> help</td></tr>
 <tr><td><b>:history</b> <b>:revert</b></td><td>the earlier versions of the file that writes kept; put one back</td></tr>
 <tr><td><b>:w</b> <b>:w!</b> <b>:q</b> <b>:q!</b> <b>:wq</b></td><td>write the file (the bar shows [+] while there are unsaved changes)</td></tr></table>
 <p>Press any key to close this help.</p>`;
@@ -1588,8 +1741,8 @@ function handleKey(k, e) {
   if (pendingDash) { pendingDash = false; if (k === "N") { toggleNumbers(); return true; } if (k === "S") { toggleWrap(); return true; } }
   if (S.panel) { if (k === "Escape") closePanel(); return true; }
   if (k === "Escape" && S.rv && S.rv.state === "running") { cancelRevise(); return true; }
-  if (S.rv && S.rv.state === "ready" && rvKey(k)) return true;
   if (S.vis) return visKey(k);
+  if (S.rv && S.rv.state === "ready" && rvKey(k)) return true;
   if (normKey(k)) return true;
   switch (k) {
     case " ": case "PageDown": pageDown(); break;
@@ -1611,6 +1764,9 @@ document.addEventListener("keydown", e => {
   if (S.prompt || S.panel) return;
   if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { setFont(null, parseInt(getComputedStyle(document.documentElement).getPropertyValue("--size")) + 1); e.preventDefault(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key === "-") { setFont(null, parseInt(getComputedStyle(document.documentElement).getPropertyValue("--size")) - 1); e.preventDefault(); return; }
+  if (e.ctrlKey && !e.metaKey && !e.altKey && rvPane() && S.rvFocus === "pane" && "dufb".includes(e.key)) {   // the pane has the keyboard: the same chords scroll it
+    const p = $("rvpane"), a = { d: 0.5, u: -0.5, f: 0.9, b: -0.9 }[e.key]; p.scrollTop += a * p.clientHeight; e.preventDefault(); return;
+  }
   if (e.ctrlKey && !e.metaKey && !e.altKey && $("help").style.display !== "block") {   // vim scroll chords
     const c = { d: () => pageDown(0.5), u: () => pageUp(0.5), f: () => pageDown(), b: () => pageUp(), e: () => lineDown(), y: () => lineUp(), r: () => redoEdit() }[e.key];
     if (c) { c(); e.preventDefault(); return; }
@@ -1619,8 +1775,8 @@ document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (handleKey(e.key, e)) e.preventDefault();
 });
-document.addEventListener("wheel", e => { if (S.prompt || S.panel) return; const n = Math.sign(e.deltaY) * 3; if (n > 0) lineDown(n); else lineUp(-n); e.preventDefault(); }, { passive: false });
-window.addEventListener("resize", () => render());
+document.addEventListener("wheel", e => { if (S.prompt || S.panel || (e.target.closest && e.target.closest("#rvpane"))) return; const n = Math.sign(e.deltaY) * 3; if (n > 0) lineDown(n); else lineUp(-n); e.preventDefault(); }, { passive: false });
+window.addEventListener("resize", () => { layoutBottom(); render(); });
 
 /* ---------- server link ---------- */
 window.addEventListener("error", e => { S.err = e.message + " @" + e.lineno + ":" + e.colno; try { scheduleState(); } catch (x) {} });
@@ -1641,17 +1797,17 @@ function geom() {                   // where things actually are on screen (for 
            mode: $("bmode").textContent, detail: $("bsrch").textContent };
 }
 function sendState() {
-  post({ type: "state", form: F.on ? { state: F.state, answers: collect(), missing: formMissing().length, title: F.form && F.form.title || "" } : null, name: S.name, err: S.err || null, dirty: S.dirty, undo: S.undo, panel: !!S.panel, geom: geom(), vis: S.vis ? { mode: S.vis.mode, ar: S.vis.ar, ac: S.vis.ac } : null, cur: S.cur, op: S.op, off: Math.round(S.off), top: S.top + 1, bottom: S.bottom + 1, total: total(), atEnd: S.atEnd,
+  post({ type: "state", form: F.on ? { state: F.state, cur: F.cur, lay: ["fscroll", "fdock", "fbar"].map(id => { const r = $(id).getBoundingClientRect(); return [id, Math.round(r.top), Math.round(r.bottom)]; }), scrolled: Math.round($("fscroll").scrollTop) + "/" + ($("fscroll").scrollHeight - $("fscroll").clientHeight), focus: (document.activeElement && document.activeElement.closest && document.activeElement.closest(".f-q")) ? (document.activeElement.type || document.activeElement.tagName) : null, help: !!F.help, answers: collect(), missing: formMissing().length, title: F.form && F.form.title || "" } : null, name: S.name, err: S.err || null, dirty: S.dirty, undo: S.undo, panel: !!S.panel, geom: geom(), vis: S.vis ? { mode: S.vis.mode, ar: S.vis.ar, ac: S.vis.ac } : null, cur: S.cur, op: S.op, off: Math.round(S.off), top: S.top + 1, bottom: S.bottom + 1, total: total(), atEnd: S.atEnd,
          search: S.search ? S.search.src : null, matchLines: S.matchLines.length, curLine: S.curLine + 1,
          numbers: S.numbers, wrap: S.wrap, theme: document.documentElement.classList.contains("light") ? "light" : "dark",
          width: view.clientWidth, height: view.clientHeight,
          visible: Array.from(view.children).map(c => c.textContent.replace(/^\d+/, "").slice(0, 2000)).slice(0, 80) });
 }
 // ---- the question form (winmore ask): the server holds the form and the answers; the page draws it and reports every change ----
-const F = { on: false, form: null, state: 0, qs: [], cur: 0, timer: null, armed: 0 };
+const F = { on: false, form: null, state: 0, qs: [], cur: 0, timer: null, armed: 0, pend: null, help: false };
 function fEsc(t) { return String(t === undefined || t === null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function fOpts(q) { return (q.options || []).map(o => typeof o === "string" ? { value: o, label: o } : { value: o.value, label: o.label === undefined ? o.value : o.label, help: o.help }); }
-function hideForm() { if (!F.on) return; F.on = false; document.body.classList.remove("formmode"); $("form").innerHTML = ""; }
+function hideForm() { if (!F.on) return; F.on = false; document.body.classList.remove("formmode"); $("form").innerHTML = ""; formHelp(false); }
 function showForm(j) {
   F.on = true; F.form = j.form; F.state = j.formstate || 1; F.qs = []; F.cur = 0;
   document.body.classList.add("formmode"); buildForm(); fillForm(j.answers || {});
@@ -1659,7 +1815,7 @@ function showForm(j) {
   else { const first = F.qs.find(q => q.type !== "note"); if (first) setCur(first); }
 }
 function buildForm() {
-  const f = F.form; let h = '<div class="f-wrap"><div class="f-title">' + fEsc(f.title || "Questions") + "</div>";
+  const f = F.form; let h = '<div id="fscroll"><div class="f-wrap"><div class="f-title">' + fEsc(f.title || "Questions") + "</div>";
   if (f.intro) h += '<div class="f-intro">' + fEsc(f.intro) + "</div>";
   let n = 0;
   (f.questions || []).forEach((q, i) => {
@@ -1683,16 +1839,18 @@ function buildForm() {
     if (q.comment) h += '<textarea class="f-comment" placeholder="' + fEsc(typeof q.comment === "string" ? q.comment : "Comment (optional)") + '"></textarea>';
     h += "</div>"; F.qs.push({ type: q.type, q });
   });
-  h += '<div class="f-bar"><button class="f-go" id="f-submit">Submit</button><button id="f-cancel">Cancel</button><span class="f-msg" id="f-msg"></span></div>';
-  h += '<div class="f-keys">Keys: Tab / j k move between questions; 1-9 choose an option (or a scale value); Space ticks a box; i or Enter writes in a text box (Esc leaves it); s or Ctrl+Enter submits; q q cancels.</div></div>';
+  h += '</div></div><div id="fdock"><div class="f-bar"><button class="f-go" id="f-submit">Submit</button><button id="f-cancel">Cancel</button><span class="f-msg" id="f-msg"></span></div>';
+  h += '<div class="f-keys">Keys: j k n N move between questions; Tab or i enters one (Tab, j k walk its options; Enter or Esc leaves it); 1-9 choose; a is the comment box; Enter or s submits; q q cancels; F1 help.</div></div>';
   $("form").innerHTML = h; $("form").classList.remove("f-locked");
   const boxes = $("form").querySelectorAll(".f-q"); boxes.forEach(b => { F.qs[+b.dataset.i].el = b; });
   $("form").oninput = $("form").onchange = formChanged;
-  $("form").onfocusin = e => { const b = e.target.closest && e.target.closest(".f-q"); if (b) setCur(F.qs[+b.dataset.i], true); };
+  $("form").onfocusin = e => { const b = e.target.closest && e.target.closest(".f-q"); if (b) setCur(F.qs[+b.dataset.i], true); formBar(); };
+  $("form").onfocusout = () => setTimeout(formBar, 0);
   $("f-submit").onclick = submitForm; $("f-cancel").onclick = () => cancelForm();
 }
 function setCur(item, noscroll) {
   F.qs.forEach((x, i) => { if (x.el) x.el.classList.toggle("cur", x === item); if (x === item) F.cur = i; });
+  formBar();
   if (!noscroll && item.el) item.el.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 function collect() {
@@ -1735,22 +1893,78 @@ function submitForm() {
   clearTimeout(F.timer); post({ type: "submit", answers: collect() }); F.state = 2; lockForm("Submitted. Thank you; you can close this window (q)."); sendState();
 }
 function cancelForm() { if (F.state !== 1) return; clearTimeout(F.timer); post({ type: "cancel", answers: collect() }); F.state = 3; lockForm("Cancelled. You can close this window (q)."); sendState(); }
+/* FORM mode (MODES.md): two levels.  SCROLL level (where a form opens, and where Esc and Enter bring you back): j k n N scroll between questions, Tab / l / i enter the
+   current question, a goes to its comment box, Enter or s submits.  WIDGET level (the keyboard is inside a question): Tab and j k walk its options and its text box, Space ticks,
+   Enter chooses and leaves the whole question, Esc leaves it (text typed is kept, not submitted: whether Esc should discard it is details tbd). */
+function formWidgets(box) { return Array.from(box.querySelectorAll("input, textarea")).filter(x => !x.disabled); }
+function formUnanswered() { const a = collect(); return F.qs.filter(x => x.type !== "note" && x.el && !(a[x.q.id] && (a[x.q.id].value !== undefined || a[x.q.id].comment))); }
+function formBar() {
+  const qs = F.qs.filter(x => x.type !== "note"), at = qs.indexOf(F.qs[F.cur]) + 1;
+  const inW = document.activeElement && document.activeElement.closest && document.activeElement.closest(".f-q") && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  $("fbar").innerHTML = '<span class="mode">-- FORM ' + at + "/" + qs.length + (inW ? " [question]" : "") + ' --</span><span class="dim">' +
+    (inW ? "Tab j k options · Space tick · Enter choose, leave · Esc leave" : "j k n N scroll · Tab enter · a comment · Enter submit · q q cancel") + '</span><span class="help">F1 or ? help</span>';
+}
+const FORM_HELP = '<h3>FORM mode &mdash; keys</h3><table>' +
+  '<tr><td><b>j k</b> &darr;&uarr; <b>n N</b></td><td>scroll level: next / previous question (the page follows); <b>Ctrl-d Ctrl-u Ctrl-f Ctrl-b</b> scroll the page; <b>gg G</b> first / last question</td></tr>' +
+  '<tr><td><b>]u [u</b></td><td>next / previous unanswered question</td></tr>' +
+  '<tr><td><b>1</b>-<b>9</b> <b>0</b></td><td>choose that option (or scale value) without entering the question</td></tr>' +
+  '<tr><td><b>Tab</b> <b>l</b> <b>i</b></td><td>enter the question: the keyboard goes to its options and its text box</td></tr>' +
+  '<tr><td><b>a</b></td><td>go to the question\'s comment box</td></tr>' +
+  '<tr><td>inside a question: <b>Tab</b> <b>Shift-Tab</b> <b>j k</b></td><td>walk its options and then its text box; arrows change a radio choice; <b>Space</b> ticks</td></tr>' +
+  '<tr><td><b>Enter</b> inside</td><td>chooses the option and LEAVES the whole question (in a text box it just leaves; <b>Shift-Enter</b> is a new line)</td></tr>' +
+  '<tr><td><b>Esc</b> inside</td><td>leaves the question, nothing submitted (text typed is kept; whether Esc should discard it is details tbd)</td></tr>' +
+  '<tr><td><b>Enter</b> <b>s</b> <b>Ctrl-Enter</b></td><td>at scroll level: submit the form (a required question still empty is named, and nothing is sent)</td></tr>' +
+  '<tr><td><b>q q</b></td><td>cancel the form (your answers so far are kept)</td></tr>' +
+  '<tr><td><b>F1</b> <b>?</b></td><td>this help (any key closes it)</td></tr></table>';
+function formHelp(on) { F.help = on; const h = $("fhelp"); h.innerHTML = FORM_HELP; h.style.display = on ? "block" : "none"; }
+function formEnter(box, which) {     // put the keyboard inside a question (the checked option, else the first widget; or its comment box)
+  if (!box) return false;
+  const w = formWidgets(box); if (!w.length) return false;
+  const t = which === "comment" ? w.find(x => x.classList.contains("f-comment")) : (w.find(x => x.checked) || w.find(x => x.type !== "textarea" || !x.classList.contains("f-comment")) || w[0]);
+  if (!t) return false; t.focus(); return true;
+}
 function formKey(e) {
-  const t = e.target, inText = t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && t.type === "text"));
+  const t = e.target, inW = t && t.closest && t.closest(".f-q") && /^(INPUT|TEXTAREA)$/.test(t.tagName), inText = t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && t.type === "text"));
   if (F.state !== 1) { if (!e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "q" || e.key === "Escape" || e.key === "Enter")) { e.preventDefault(); post({ type: "quit" }); closedSent = true; window.close(); } return; }
+  const done = () => setTimeout(formBar, 0);
+  if (F.help) { formHelp(false); e.preventDefault(); return; }
+  if (e.key === "F1" || (e.key === "?" && !inText)) { e.preventDefault(); formHelp(true); return; }
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitForm(); return; }
-  if (e.key === "Escape") { e.preventDefault(); if (inText) t.blur(); return; }
-  if (inText || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key, qs = F.qs.map((x, i) => [x, i]).filter(p => p[0].type !== "note");
   const idx = qs.findIndex(p => p[1] === F.cur);
-  const move = d => { const n = qs[Math.max(0, Math.min(qs.length - 1, (idx < 0 ? 0 : idx) + d))]; if (n) setCur(n[0]); };
-  if (k === "j" || k === "n") { e.preventDefault(); move(1); }
-  else if (k === "k" || k === "p") { e.preventDefault(); move(-1); }
-  else if (k === "s") { e.preventDefault(); submitForm(); }
+  const move = d => { const n = qs[Math.max(0, Math.min(qs.length - 1, (idx < 0 ? 0 : idx) + d))]; if (n) setCur(n[0]); done(); };
+  if (inW) {                                                    // WIDGET level
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    if (k === "Escape") { e.preventDefault(); t.blur(); done(); return; }
+    if (k === "Enter") {
+      if (t.tagName === "TEXTAREA" && e.shiftKey) return;       // a new line
+      e.preventDefault();
+      if (t.type === "radio") { t.checked = true; formChanged(); } else if (t.type === "checkbox") { t.checked = !t.checked; formChanged(); }
+      t.blur(); done(); return;
+    }
+    if (inText) return;                                          // typing: everything else is text
+    if (k === "j" || k === "k") { e.preventDefault(); const w = formWidgets(t.closest(".f-q")), at = w.indexOf(t), n = w[Math.max(0, Math.min(w.length - 1, at + (k === "j" ? 1 : -1)))]; if (n) n.focus(); done(); return; }
+    if (/^[0-9]$/.test(k)) { /* handled below, as at scroll level */ } else { setTimeout(formBar, 0); return; }
+  }
+  if (e.ctrlKey && !e.altKey && !e.metaKey) { const f = $("fscroll"), c = { d: 0.5, u: -0.5, f: 0.9, b: -0.9 }[k]; if (c) { e.preventDefault(); f.scrollBy({ top: c * f.clientHeight, behavior: "smooth" }); } return; }
+  if (e.altKey || e.metaKey) return;
+  if (F.pend) {                                                  // g g, ] u, [ u
+    const p = F.pend; F.pend = null;
+    if (p === "g" && k === "g") { e.preventDefault(); if (qs[0]) setCur(qs[0][0]); done(); return; }
+    if ((p === "]" || p === "[") && k === "u") {
+      e.preventDefault(); const un = formUnanswered(); if (!un.length) { flash("every question is answered"); return; }
+      const here = F.cur, pick = p === "]" ? (un.find(x => F.qs.indexOf(x) > here) || un[0]) : ([...un].reverse().find(x => F.qs.indexOf(x) < here) || un[un.length - 1]); setCur(pick); done(); return;
+    }
+  }
+  if (k === "j" || k === "n" || k === "ArrowDown") { e.preventDefault(); move(1); }
+  else if (k === "k" || k === "N" || k === "p" || k === "ArrowUp") { e.preventDefault(); move(-1); }
+  else if (k === "g" || k === "]" || k === "[") { e.preventDefault(); F.pend = k; }
+  else if (k === "G") { e.preventDefault(); if (qs.length) setCur(qs[qs.length - 1][0]); done(); }
+  else if (k === "s" || k === "Enter") { e.preventDefault(); submitForm(); }
   else if (k === "q") { e.preventDefault(); const now = Date.now(); if (F.armed && now - F.armed < 3000) cancelForm(); else { F.armed = now; flash("press q again to cancel the form (your answers so far are kept)"); } }
-  else if (k === "i" || k === "Enter") {
-    const it = F.qs[F.cur]; const ta = it && it.el && it.el.querySelector(".f-text, .f-comment"); if (ta) { e.preventDefault(); ta.focus(); }
-  } else if (/^[0-9]$/.test(k)) {
+  else if (k === "Tab" || k === "l" || k === "i") { const it = F.qs[F.cur]; if (it && formEnter(it.el)) { e.preventDefault(); done(); } else if (k !== "Tab") flash("nothing to enter here"); }
+  else if (k === "a") { const it = F.qs[F.cur]; if (it && formEnter(it.el, "comment")) { e.preventDefault(); done(); } else flash("this question has no comment box"); }
+  else if (/^[0-9]$/.test(k)) {
     const it = F.qs[F.cur]; if (!it || !it.el) return; const n = k === "0" ? 9 : +k - 1;
     if (it.type === "scale") { const r = it.el.querySelector('input[value="' + k + '"]'); if (r) { e.preventDefault(); r.checked = true; formChanged(); } }
     else { const ins = it.el.querySelectorAll("input[type=radio], input[type=checkbox]"); const i = ins[n]; if (i) { e.preventDefault(); if (i.type === "checkbox") i.checked = !i.checked; else i.checked = true; formChanged(); } }
@@ -1803,7 +2017,7 @@ function onCommand(c) {
     case "unmark": S.marks = []; render(); break;
     case "hl": S.hls.push({ re: makeRe(c.pattern), color: c.color }); render(); break;
     case "unhl": S.hls = []; render(); break;
-    case "key": for (const k of c.keys) { if (F.on) formKey({ key: k, target: document.body, ctrlKey: false, altKey: false, metaKey: false, preventDefault() {} }); else handleKey(k, null); } break;
+    case "key": for (const k of c.keys) { if (F.on) formKey({ key: k, target: document.activeElement || document.body, ctrlKey: false, altKey: false, metaKey: false, preventDefault() {} }); else handleKey(k, null); } break;
     case "config": applySettings(c); render(); break;
     case "flash": flash(c.text); break;
     case "close": window.close(); break;

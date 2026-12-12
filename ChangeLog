@@ -1,3 +1,9 @@
+2026-12-12  David Walther
+
+	* viewer.html: modeName/setMode (six modes in the bar, F1 help at its end); the review pane (layoutBottom, rvPaneIndex, rvPaneRender, rvPaneEnter, rvStep, rvPaneKey, rvKey on the
+	  MODES.md keys, :review cancel|off|on, :accept all, :set panelines); annotate panels end with Enter (openPanel kind/enter); visual `a`; the word keep alone is a keep mark;
+	  FORM two-level keys (formKey, formBar, form help); `key` targets the focused element; the page state reports the form's current question and focus.
+
 2026-12-11  David Walther
 
 	* store.c, winmore.h: the journal (tables journal, journal_ctx, texts; triggers made from the tables' own columns and made again when they change; every change is one

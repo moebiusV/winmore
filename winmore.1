@@ -247,7 +247,11 @@ opens the command line.  q still quits the window; Alt-Left and Alt-Right go bac
 .SH ANNOTATIONS
 In visual mode
 .B n
-opens the bottom panel for a note on the selection (Ctrl-Enter saves, Esc cancels).
+(or
+.BR a )
+opens the bottom panel for a note on the selection (Enter saves, Shift-Enter starts a new line, Esc discards; the word
+.B keep
+alone marks the selection keep).
 Notes are kept in a SQLite database, ~/.local/share/winmore/winmore.db, one row each: the file, the date and time (UTC), the row and
 column where the text begins and ends, what it covers, the selected text, and the note. A selection inside one paragraph (one line)
 is stored with its text (scope
