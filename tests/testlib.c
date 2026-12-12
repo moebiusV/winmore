@@ -46,9 +46,9 @@ void test_fail(const char *file, int line, const char *fmt, ...) {
     longjmp(g_jmp, 1);
 }
 
-/* Servers that a test started by itself (winless open, without --port) are recorded in the registry: stop them all. */
+/* Servers that a test started by itself (winmore open, without --port) are recorded in the registry: stop them all. */
 static void kill_registered_servers(void) {
-    char pd[1400]; snprintf(pd, sizeof pd, "%s/home/.cache/winless/ports", g_tmp);
+    char pd[1400]; snprintf(pd, sizeof pd, "%s/home/.cache/winmore/ports", g_tmp);
     DIR *d = opendir(pd); if (!d) return;
     struct dirent *e;
     while ((e = readdir(d))) {
@@ -97,25 +97,25 @@ static void init_common(void) {
     signal(SIGPIPE, SIG_IGN);
     for (int i = 0; i < MAX_FDS; i++) g_fds[i] = -1;
     const char *base = getenv("TMPDIR"); if (!base || !*base) base = "/tmp";
-    snprintf(g_tmp, sizeof g_tmp, "%s/winless-test-XXXXXX", base);
+    snprintf(g_tmp, sizeof g_tmp, "%s/winmore-test-XXXXXX", base);
     if (!mkdtemp(g_tmp)) { perror("mkdtemp"); exit(1); }
     char home[640]; snprintf(home, sizeof home, "%s/home", g_tmp);
     mkdir(home, 0755);
     setenv("HOME", home, 1);                /* the server log of auto-started servers goes here, not into the real ~ */
     unsetenv("XDG_CACHE_HOME");
     unsetenv("XDG_DATA_HOME");
-    unsetenv("WINLESS_PORT");
-    setenv("WINLESS_FORM_RECORDER", "cat >> \"$HOME/recorded-forms.jsonl\"", 1);      /* a form that ends is passed to this (not to a real chronicle) */
-    unsetenv("WINLESS_BROWSER");
-    { char dp[16]; snprintf(dp, sizeof dp, "%d", free_port()); setenv("WINLESS_DEFAULT_PORT", dp, 1); }   /* tests never look at the real port 8777 */
+    unsetenv("WINMORE_PORT");
+    setenv("WINMORE_FORM_RECORDER", "cat >> \"$HOME/recorded-forms.jsonl\"", 1);      /* a form that ends is passed to this (not to a real chronicle) */
+    unsetenv("WINMORE_BROWSER");
+    { char dp[16]; snprintf(dp, sizeof dp, "%d", free_port()); setenv("WINMORE_DEFAULT_PORT", dp, 1); }   /* tests never look at the real port 8777 */
 }
 
 void testlib_init_noserver(void) { init_common(); }
 
 void testlib_init(void) {
-    g_bin = getenv("WINLESS_BIN");
-    if (!g_bin || !*g_bin) g_bin = "./winless";
-    if (access(g_bin, X_OK) != 0) { fprintf(stderr, "tests: cannot execute %s (build it, or set WINLESS_BIN)\n", g_bin); exit(77); }
+    g_bin = getenv("WINMORE_BIN");
+    if (!g_bin || !*g_bin) g_bin = "./winmore";
+    if (access(g_bin, X_OK) != 0) { fprintf(stderr, "tests: cannot execute %s (build it, or set WINMORE_BIN)\n", g_bin); exit(77); }
     init_common();
 }
 
@@ -149,7 +149,7 @@ static double now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts
 
 const char *test_token(void) {            /* the secret of the current test server (from its registry file) */
     static char tok[96];
-    tok[0] = 0; winless_port_token(g_port, tok, sizeof tok);
+    tok[0] = 0; winmore_port_token(g_port, tok, sizeof tok);
     return tok;
 }
 
@@ -250,7 +250,7 @@ resp_t http(const char *method, const char *path, const char *body, size_t blen)
     int s = connect_server();
     if (s < 0) return r;
     sb_t req; sb_init(&req);
-    sb_printf(&req, "%s %s HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nX-Winless-Token: %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n", method, path, test_token(), blen);
+    sb_printf(&req, "%s %s HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nX-Winmore-Token: %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n", method, path, test_token(), blen);
     if (blen) sb_put(&req, body, blen);
     int sent = send_all(s, req.s, req.len);
     sb_free(&req);
@@ -330,7 +330,7 @@ static void sse_pump(sse_t *s, double timeout) {
 sse_t *sse_open(void) {
     int fd = connect_server();
     if (fd < 0) FAIL("cannot connect to the server");
-    char req[300]; snprintf(req, sizeof req, "GET /events HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Winless-Token: %s\r\nAccept: text/event-stream\r\n\r\n", test_token());
+    char req[300]; snprintf(req, sizeof req, "GET /events HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Winmore-Token: %s\r\nAccept: text/event-stream\r\n\r\n", test_token());
     if (send_all(fd, req, strlen(req))) FAIL("cannot send the events request");
     sse_t *s = xmalloc(sizeof *s); memset(s, 0, sizeof *s);
     s->fd = fd; sb_init(&s->buf);

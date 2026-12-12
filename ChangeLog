@@ -1,3 +1,35 @@
+2026-12-12  David Walther
+
+	* viewer.html: modeName/setMode (six modes in the bar, F1 help at its end); the review pane (layoutBottom, rvPaneIndex, rvPaneRender, rvPaneEnter, rvStep, rvPaneKey, rvKey on the
+	  MODES.md keys, :review cancel|off|on, :accept all, :set panelines); annotate panels end with Enter (openPanel kind/enter); visual `a`; the word keep alone is a keep mark;
+	  FORM two-level keys (formKey, formBar, form help); `key` targets the focused element; the page state reports the form's current question and focus.
+
+2026-12-11  David Walther
+
+	* store.c, winmore.h: the journal (tables journal, journal_ctx, texts; triggers made from the tables' own columns and made again when they change; every change is one
+	  transaction that names who makes it; rows that pre-date the journal enter as 'import', rows changed by a new column as 'schema'); annotations.base = the content id of the
+	  text the note was made against, the text kept once in texts; store_state_dump, store_journal_head, store_journal_json, store_text_get, store_set_actor.
+	  server.c, client.c: the journal command (`winmore journal [--limit N] [--verify]`).  tests/test_store.c: 300 random operations replayed to every step, the journal and
+	  the kept texts refuse edits, an old database is taken over, a new column is journalled.
+
+	* Renamed winless to winmore throughout (files, man page, header winmore.h and winmore_source.h, environment variables, data and cache directories; util.c moves an old
+	  ~/.local/share/winless to the new name once).  propose / review comment, reply, drop, undecide, wait; FILE.state.json (server.c, client.c, edits.c, tests/test_revise.c).
+
+2026-12-05  David Walther
+
+	* server.c: form validation accepts the type `image` (needs "src": a data:image/ URI or an http(s) address).  viewer.html: the form renders it
+	  as a picture with an optional caption, only for data:image png/jpeg/gif/webp or http(s) sources, 94vw wide.  winless.1: documents it.
+
+2026-11-19  David Walther
+
+	* util.c: viewer_html_find (viewer_html_path uses it): $WINLESS_HTML, PKGDATADIR, beside the executable, ../share/winless beside it, then the user's data
+	  directory; a static binary built here and copied to another machine used to look only in this machine's PKGDATADIR and served "cannot read viewer.html".
+	* client.c: ensure_window refuses to open a window when there is no page (names the places looked at); the "did not connect" message no longer blames
+	  Windows when the window was asked for through the sshw bell.  server.c: the 500 names the places.
+	* main.c: --features lists `viewer` when the page is found.  remote.c: the host probe needs bell and viewer, else sshw uploads its own winless;
+	  the session's random bell socket on the host is removed when the session ends.
+	* tests: test_unit viewer_page_lookup; test_remote a_host_winless_that_cannot_find_its_page_is_passed_over.  winless.1, sshw.1, README.md, NEWS.
+
 2026-11-18  ask / answers: a question form window (radio, checkbox, text, scale, note; required; comment boxes), server-held answers, submit / cancel events,
 	`ask --wait` prints the answers (exit 0 submitted, 3 cancelled, 1 closed).  Form validation names the faulty question.  Tests: test_server, test_cli.
 

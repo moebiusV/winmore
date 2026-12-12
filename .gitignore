@@ -3,9 +3,9 @@ config.status
 config.log
 autom4te.cache/
 *.o
-/winless
+/winmore
 *.tar.gz
-winless-*/
+winmore-*/
 tests/test_unit
 tests/test_server
 tests/test_cli
@@ -14,3 +14,4 @@ tests/test_revise
 /remote-stamp
 tests/test_remote
 tests/test_source
+tests/test_store

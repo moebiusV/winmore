@@ -1,8 +1,8 @@
-/* source.c -- finding a source (winless_source.h): built into this binary, or a NAME.so on disk.
+/* source.c -- finding a source (winmore_source.h): built into this binary, or a NAME.so on disk.
  * Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
-#include "winless_source.h"
+#include "winmore.h"
+#include "winmore_source.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <stdio.h>
@@ -18,15 +18,15 @@ extern const wl_source *wl_source_entry(void);          /* linked in: ./configur
 #endif
 
 #ifndef PKGLIBDIR
-#define PKGLIBDIR "/usr/local/lib/winless"
+#define PKGLIBDIR "/usr/local/lib/winmore"
 #endif
 
 /* where NAME.so is looked for, in order */
 static size_t search_dirs(char dirs[3][700]) {
     size_t n = 0;
-    const char *e = getenv("WINLESS_SOURCE_DIR");
+    const char *e = getenv("WINMORE_SOURCE_DIR");
     if (e && *e) snprintf(dirs[n++], 700, "%s", e);
-    char d[600]; winless_data_dir(d, sizeof d);
+    char d[600]; winmore_data_dir(d, sizeof d);
     snprintf(dirs[n++], 700, "%s/sources", d);
     snprintf(dirs[n++], 700, "%s/sources", PKGLIBDIR);
     return n;
@@ -61,17 +61,17 @@ const wl_source *source_find(const char *name, char **err) {
         *(void **)(&fn) = dlsym(h, WL_SOURCE_ENTRY);        /* the POSIX way to turn dlsym's pointer into a function pointer */
         const wl_source *s = fn ? fn() : NULL;
         if (!s || s->abi != WL_SOURCE_ABI || !s->name || strcmp(s->name, name)) {
-            free(*err); *err = errdup("%s is not a winless source of this version", path); free(path); dlclose(h); continue;
+            free(*err); *err = errdup("%s is not a winmore source of this version", path); free(path); dlclose(h); continue;
         }
         free(path); free(*err); *err = NULL;
         return s;                                          /* the library stays loaded for the life of the server */
     }
-    if (!*err) *err = errdup("no source \"%s\" found (looked for %s.so in $WINLESS_SOURCE_DIR, the user's winless/sources and the package's)", name);
+    if (!*err) *err = errdup("no source \"%s\" found (looked for %s.so in $WINMORE_SOURCE_DIR, the user's winmore/sources and the package's)", name);
     return NULL;
 #endif
 }
 
-/* The names of the sources this winless can use, for --features ("source:NAME"). */
+/* The names of the sources this winmore can use, for --features ("source:NAME"). */
 void source_features(void) {
     const char *builtin = NULL;
 #ifdef WL_BUILTIN_SOURCE

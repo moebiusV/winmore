@@ -1,9 +1,9 @@
-/* testlib.h -- a tiny test harness plus helpers to run the winless binary as a black box.
+/* testlib.h -- a tiny test harness plus helpers to run the winmore binary as a black box.
  * Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
 #ifndef TESTLIB_H
 #define TESTLIB_H
 
-#include "winless.h"
+#include "winmore.h"
 #include <stddef.h>
 #include <sys/types.h>
 
@@ -19,7 +19,7 @@ void test_fail(const char *file, int line, const char *fmt, ...) __attribute__((
 #define CHECK_CONTAINS(hay, needle) do { const char *_h = (hay), *_n = (needle); if (!_h || !strstr(_h, _n)) FAIL("expected to find [%s] in [%.300s]", _n, _h ? _h : "(null)"); } while (0)
 
 /* ---- paths and environment ---- */
-extern const char *g_bin;          /* the winless executable under test ($WINLESS_BIN) */
+extern const char *g_bin;          /* the winmore executable under test ($WINMORE_BIN) */
 extern int g_port;                 /* the port of the current test's server */
 void testlib_init(void);           /* sets HOME to a private directory, finds the binary under test */
 void testlib_init_noserver(void);  /* the same without needing the binary (unit tests) */
@@ -30,7 +30,7 @@ void msleep(int ms);
 int free_port(void);
 
 /* ---- the server under test ---- */
-void server_start(void);           /* starts `winless serve` on a fresh port, waits until it answers */
+void server_start(void);           /* starts `winmore serve` on a fresh port, waits until it answers */
 void server_stop(void);            /* terminates it and fails if it printed sanitizer/UB reports */
 int server_exited(double timeout); /* 1 if the server process has exited within `timeout` seconds */
 
@@ -59,7 +59,7 @@ void raw_close(int fd);
 
 /* ---- the command line ---- */
 typedef struct { int code; char *out; size_t outlen; } run_t;
-/* run `winless --port PORT ARGS...` (argv after the program name, NULL-terminated); input is fed to stdin */
+/* run `winmore --port PORT ARGS...` (argv after the program name, NULL-terminated); input is fed to stdin */
 run_t cli_run(const char *input, size_t inlen, char *const args[]);
 #define CLI(...) cli_run(NULL, 0, (char *const[]){ __VA_ARGS__, NULL })
 run_t cli_auto(char *const args[]);                            /* no --port: the command finds or starts servers itself */

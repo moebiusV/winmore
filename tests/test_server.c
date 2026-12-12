@@ -1,4 +1,4 @@
-/* test_server.c -- black-box tests of the winless HTTP/SSE server (the binary is started as a separate process).
+/* test_server.c -- black-box tests of the winmore HTTP/SSE server (the binary is started as a separate process).
  * Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
 #define _POSIX_C_SOURCE 200809L
 #include "testlib.h"
@@ -26,7 +26,7 @@ static void t_ping_and_version(void) {
 
 static void t_viewer_page_is_served(void) {
     char *html = get_ok("/");
-    CHECK_CONTAINS(html, "<title>winless</title>");
+    CHECK_CONTAINS(html, "<title>winmore</title>");
     CHECK_CONTAINS(html, "EventSource");
     free(html);
 }
@@ -177,7 +177,7 @@ static void t_page_state_is_readable_and_resumes(void) {
 }
 
 static void t_quit_event_releases_a_waiting_request(void) {
-    char path[320]; snprintf(path, sizeof path, "GET /wait?since=%ld&timeout=10 HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Winless-Token: %s\r\nConnection: close\r\n\r\n", status_seq(), test_token());
+    char path[320]; snprintf(path, sizeof path, "GET /wait?since=%ld&timeout=10 HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Winmore-Token: %s\r\nConnection: close\r\n\r\n", status_seq(), test_token());
     int fd = raw_connect();
     raw_send(fd, path, strlen(path));
     size_t n;
@@ -266,7 +266,7 @@ static char *raw_request_as(const char *method, const char *host, const char *or
     int n = snprintf(req, sizeof req, "%s %s HTTP/1.1\r\n", method, body ? "/cmd" : "/ping");
     if (host) n += snprintf(req + n, sizeof req - (size_t)n, "Host: %s\r\n", host);
     if (origin) n += snprintf(req + n, sizeof req - (size_t)n, "Origin: %s\r\n", origin);
-    if (token) n += snprintf(req + n, sizeof req - (size_t)n, "X-Winless-Token: %s\r\n", token);
+    if (token) n += snprintf(req + n, sizeof req - (size_t)n, "X-Winmore-Token: %s\r\n", token);
     n += snprintf(req + n, sizeof req - (size_t)n, "Connection: close\r\nContent-Length: %zu\r\n\r\n%s", body ? strlen(body) : 0, body ? body : "");
     int fd = raw_connect(); raw_send(fd, req, (size_t)n);
     size_t len; char *reply = raw_read(fd, 5, &len); raw_close(fd);
@@ -324,7 +324,7 @@ static void t_the_secret_is_required(void) {
     r = raw_get("/status", ck);                                          CHECK_CONTAINS(r, "200 OK"); free(r);
     r = raw_get("/", ck);                                                CHECK_CONTAINS(r, "200 OK"); free(r);
     /* through an ssh forward the port differs from ours: fine with the secret, refused without it */
-    char fwd[200]; int n = snprintf(fwd, sizeof fwd, "GET /status HTTP/1.1\r\nHost: localhost:%d\r\nX-Winless-Token: %s\r\nConnection: close\r\n\r\n", g_port + 1, test_token());
+    char fwd[200]; int n = snprintf(fwd, sizeof fwd, "GET /status HTTP/1.1\r\nHost: localhost:%d\r\nX-Winmore-Token: %s\r\nConnection: close\r\n\r\n", g_port + 1, test_token());
     int fd = raw_connect(); raw_send(fd, fwd, (size_t)n); size_t len; r = raw_read(fd, 5, &len); raw_close(fd);
     CHECK_CONTAINS(r, "200 OK"); free(r);
     n = snprintf(fwd, sizeof fwd, "GET /status HTTP/1.1\r\nHost: localhost:%d\r\nConnection: close\r\n\r\n", g_port + 1);
@@ -336,7 +336,7 @@ static void t_the_secret_is_required(void) {
 }
 
 static void t_the_secret_file_is_private(void) {
-    char f[1300]; winless_port_file(g_port, f, sizeof f, 0);
+    char f[1300]; winmore_port_file(g_port, f, sizeof f, 0);
     struct stat st; CHECK(stat(f, &st) == 0);
     CHECK_INT(st.st_mode & 077, 0);                                      /* no access for group or others */
     char dir[1300]; snprintf(dir, sizeof dir, "%s", f); *strrchr(dir, '/') = 0;
@@ -377,7 +377,7 @@ static void t_a_form_is_stored_answered_and_submitted(void) {
       size_t rl = 0; char *rec = read_file(path2, &rl);
       CHECK(rec != NULL);
       if (rec) { CHECK_CONTAINS(rec, "\"state\":\"submitted\""); CHECK_CONTAINS(rec, "\"title\":\"Review\""); CHECK_CONTAINS(rec, "\"other\":\"teal\""); CHECK_CONTAINS(rec, "\"asked_at\""); free(rec); }
-      snprintf(path2, sizeof path2, "%s/.local/share/winless/forms.jsonl", getenv("HOME"));                    /* and winless kept its own copy */
+      snprintf(path2, sizeof path2, "%s/.local/share/winmore/forms.jsonl", getenv("HOME"));                    /* and winmore kept its own copy */
       rec = read_file(path2, &rl); CHECK(rec != NULL); free(rec); }
     const jv *a = json_get(j, "answers");
     CHECK_STR(json_gets(json_get(a, "color"), "other", NULL), "teal");

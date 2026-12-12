@@ -1,6 +1,6 @@
 /* util.c -- growable buffers and small helpers.  Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
+#include "winmore.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,7 +9,7 @@
 #include <time.h>
 #include <unistd.h>
 
-static void die_oom(void) { fputs("winless: out of memory\n", stderr); exit(70); }
+static void die_oom(void) { fputs("winmore: out of memory\n", stderr); exit(70); }
 
 void *xmalloc(size_t n) { void *p = malloc(n ? n : 1); if (!p) die_oom(); return p; }
 void *xrealloc(void *p, size_t n) { p = realloc(p, n ? n : 1); if (!p) die_oom(); return p; }
@@ -69,31 +69,42 @@ double now_monotonic(void) {
     return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
 
-void winless_data_dir(char *buf, size_t n) {
+void winmore_data_dir(char *buf, size_t n) {
     const char *home = getenv("HOME"), *xdg = getenv("XDG_DATA_HOME");
-    if (xdg && *xdg) snprintf(buf, n, "%s/winless", xdg); else snprintf(buf, n, "%s/.local/share/winless", home ? home : "/tmp");
+    if (xdg && *xdg) snprintf(buf, n, "%s/winmore", xdg); else snprintf(buf, n, "%s/.local/share/winmore", home ? home : "/tmp");
     char tmp[1024]; snprintf(tmp, sizeof tmp, "%s", buf);
     for (char *p = tmp + 1; *p; p++) if (*p == '/') { *p = 0; mkdir(tmp, 0755); *p = '/'; }
+    /* The program was called winless until 2026-12-11: its data (notes, history, forms) moves to the new name, once, and is never lost. */
+    struct stat st; char old[1100]; snprintf(old, sizeof old, "%.*s/winless", (int)(strrchr(buf, '/') - buf), buf);
+    if (stat(old, &st) == 0) {
+        static const char *const item[][2] = { { "winless.db", "winmore.db" }, { "winless.db-wal", "winmore.db-wal" }, { "winless.db-shm", "winmore.db-shm" },
+                                               { "history", "history" }, { "forms.jsonl", "forms.jsonl" }, { "sources", "sources" } };
+        mkdir(buf, 0755);
+        for (size_t k = 0; k < sizeof item / sizeof *item; k++) {          /* only what the new directory does not have yet; nothing is overwritten */
+            char o2[1300], n2[1300]; snprintf(o2, sizeof o2, "%s/%s", old, item[k][0]); snprintf(n2, sizeof n2, "%s/%s", buf, item[k][1]);
+            if (stat(o2, &st) == 0 && (stat(n2, &st) != 0 || (S_ISREG(st.st_mode) && st.st_size == 0))) (void)rename(o2, n2);
+        }
+    }
     mkdir(buf, 0755);
 }
 
-void winless_cache_dir(char *buf, size_t n) {
+void winmore_cache_dir(char *buf, size_t n) {
     const char *home = getenv("HOME"), *xdg = getenv("XDG_CACHE_HOME");
-    if (xdg && *xdg) snprintf(buf, n, "%s/winless", xdg); else snprintf(buf, n, "%s/.cache/winless", home ? home : "/tmp");
+    if (xdg && *xdg) snprintf(buf, n, "%s/winmore", xdg); else snprintf(buf, n, "%s/.cache/winmore", home ? home : "/tmp");
     char tmp[1024]; snprintf(tmp, sizeof tmp, "%s", buf);
     for (char *p = tmp + 1; *p; p++) if (*p == '/') { *p = 0; mkdir(tmp, 0755); *p = '/'; }
     mkdir(buf, 0755);
 }
 
-void winless_port_file(int port, char *buf, size_t n, int create) {
-    char dir[1024]; winless_cache_dir(dir, sizeof dir);
+void winmore_port_file(int port, char *buf, size_t n, int create) {
+    char dir[1024]; winmore_cache_dir(dir, sizeof dir);
     char pd[1100]; snprintf(pd, sizeof pd, "%s/ports", dir);
     if (create) { mkdir(pd, 0700); chmod(pd, 0700); }              /* the files in it hold secrets */
     snprintf(buf, n, "%s/%d", pd, port);
 }
 
-int winless_port_token(int port, char *buf, size_t n) {
-    char f[1300]; winless_port_file(port, f, sizeof f, 0);
+int winmore_port_token(int port, char *buf, size_t n) {
+    char f[1300]; winmore_port_file(port, f, sizeof f, 0);
     FILE *fp = fopen(f, "r"); if (!fp) return 0;
     char l1[64] = "", l2[160] = "";
     int ok = fgets(l1, sizeof l1, fp) && fgets(l2, sizeof l2, fp);
@@ -127,21 +138,46 @@ char *read_file(const char *path, size_t *len) {
     return sb_detach(&b, len);
 }
 
-/* Where viewer.html lives: $WINLESS_HTML, the installed data directory, or next to the executable (source tree). */
-const char *viewer_html_path(void) {
+/* Where viewer.html lives, tried in this order (so a binary copied to another machine or prefix still finds its page):
+ * $WINMORE_HTML; the directory this build was configured to install into; beside the executable (source tree, a copy sshw uploaded);
+ * ../share/winmore beside the executable (any install prefix); the user's data directory ($XDG_DATA_HOME/winmore or ~/.local/share/winmore).
+ * Returns the first readable one, or NULL; *tried (if given) then names every place looked at, for an error message. */
+const char *viewer_html_find(char *tried, size_t tn) {
     static char buf[4200];
-    const char *env = getenv("WINLESS_HTML");
-    if (env && *env && access(env, R_OK) == 0) return env;
+    char cand[6][4200]; int nc = 0;
+    const char *env = getenv("WINMORE_HTML");
+    if (env && *env) snprintf(cand[nc++], sizeof cand[0], "%s", env);
 #ifdef PKGDATADIR
-    snprintf(buf, sizeof buf, "%s/viewer.html", PKGDATADIR);
-    if (access(buf, R_OK) == 0) return buf;
+    snprintf(cand[nc++], sizeof cand[0], "%s/viewer.html", PKGDATADIR);
 #endif
     char exe[4096];
     ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
     if (n > 0) {
         exe[n] = 0;
         char *slash = strrchr(exe, '/');
-        if (slash) { *slash = 0; snprintf(buf, sizeof buf, "%s/viewer.html", exe); if (access(buf, R_OK) == 0) return buf; }
+        if (slash) {
+            *slash = 0;
+            snprintf(cand[nc++], sizeof cand[0], "%s/viewer.html", exe);
+            snprintf(cand[nc++], sizeof cand[0], "%s/../share/winmore/viewer.html", exe);
+        }
     }
-    return "viewer.html";
+    {
+        const char *home = getenv("HOME"), *xdg = getenv("XDG_DATA_HOME");
+        if (xdg && *xdg) snprintf(cand[nc++], sizeof cand[0], "%s/winmore/viewer.html", xdg);
+        else if (home && *home) snprintf(cand[nc++], sizeof cand[0], "%s/.local/share/winmore/viewer.html", home);
+    }
+    if (tried && tn) tried[0] = 0;
+    for (int i = 0; i < nc; i++) {
+        if (access(cand[i], R_OK) == 0) { snprintf(buf, sizeof buf, "%.4000s", cand[i]); return buf; }
+        if (tried && tn) {
+            size_t l = strlen(tried);
+            snprintf(tried + l, tn - l, "%s%s", l ? ", " : "", cand[i]);
+        }
+    }
+    return NULL;
+}
+
+const char *viewer_html_path(void) {
+    const char *p = viewer_html_find(NULL, 0);
+    return p ? p : "viewer.html";
 }

@@ -1,4 +1,4 @@
-/* test_cli.c -- black-box tests of the winless command line against a real server process.
+/* test_cli.c -- black-box tests of the winmore command line against a real server process.
  * Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
 #define _POSIX_C_SOURCE 200809L
 #include "testlib.h"
@@ -251,7 +251,7 @@ static void t_cli_starts_and_stops_its_own_server(void) {
     for (int i = 0; i < 100 && !gone; i++) { resp_t r = http("GET", "/ping", NULL, 0); gone = r.status == 0; free(r.body); if (!gone) msleep(50); }
     CHECK(gone);
     /* its log is where the documentation says, and it holds no sanitizer report */
-    char path[700]; snprintf(path, sizeof path, "%s/home/.cache/winless/server.log", tmp_dir());
+    char path[700]; snprintf(path, sizeof path, "%s/home/.cache/winmore/server.log", tmp_dir());
     size_t n; char *log = read_file(path, &n);
     CHECK(log != NULL);
     CHECK(strstr(log, "AddressSanitizer") == NULL && strstr(log, "runtime error") == NULL);
@@ -273,11 +273,11 @@ static void t_any_command_autostarts_the_server(void) {
 static void t_version_and_help(void) {
     run_t v = cli_run(NULL, 0, (char *const[]){ "--version", NULL });
     CHECK_INT(v.code, 0);
-    CHECK_STR(v.out, "winless " PACKAGE_VERSION "\n");
+    CHECK_STR(v.out, "winmore " PACKAGE_VERSION "\n");
     free(v.out);
     run_t h = cli_run(NULL, 0, (char *const[]){ "--help", NULL });
     CHECK_INT(h.code, 0);
-    CHECK_CONTAINS(h.out, "usage: winless");
+    CHECK_CONTAINS(h.out, "usage: winmore");
     free(h.out);
 }
 
@@ -394,7 +394,7 @@ static void t_unsaved_changes_are_not_discarded(void) {
 }
 
 /* ---- one server per window ---- */
-static int port_in(const char *list, const char *name) {          /* the port on the line of `winless windows` that names this file */
+static int port_in(const char *list, const char *name) {          /* the port on the line of `winmore windows` that names this file */
     for (const char *p = list; p && *p;) {
         const char *eol = strchr(p, '\n'); size_t n = eol ? (size_t)(eol - p) : strlen(p);
         char line[1024]; if (n >= sizeof line) n = sizeof line - 1; memcpy(line, p, n); line[n] = 0;
@@ -541,7 +541,7 @@ static void t_overwriting_someone_elses_change_is_recoverable(void) {
     char *f = tmp_write("theirs.txt", "mine\n", 5);
     expect_ok(CLI("open", f, "--no-window"));
     msleep(30);
-    tmp_write("theirs.txt", "someone else's edit\n", 20);                         /* the file changes behind winless's back */
+    tmp_write("theirs.txt", "someone else's edit\n", 20);                         /* the file changes behind winmore's back */
     expect_ok(CLI("edit", "1", "1", "1", "5", "MINE"));
     run_t r = CLI("write"); CHECK_INT(r.code, 1); free(r.out);                    /* refused ... */
     expect_ok(CLI("write", "-f"));                                                /* ... and when forced, their version is kept */
@@ -633,8 +633,8 @@ static void t_annotation_kinds(void) {
 static void t_old_annotation_database_is_upgraded(void) {
     if (access("/usr/bin/sqlite3", X_OK) != 0 && access("/bin/sqlite3", X_OK) != 0) return;       /* needs the sqlite3 tool to make the old file */
     char dir[900], cmd[4096];
-    snprintf(dir, sizeof dir, "%s/home/.local/share/winless", tmp_dir());
-    snprintf(cmd, sizeof cmd, "rm -f '%s/winless.db' && sqlite3 '%s/winless.db' \"CREATE TABLE annotations (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+    snprintf(dir, sizeof dir, "%s/home/.local/share/winmore", tmp_dir());
+    snprintf(cmd, sizeof cmd, "rm -f '%s/winmore.db' && sqlite3 '%s/winmore.db' \"CREATE TABLE annotations (id INTEGER PRIMARY KEY AUTOINCREMENT, "
              "file TEXT NOT NULL, created TEXT NOT NULL, row_beg INTEGER, col_beg INTEGER, row_end INTEGER, col_end INTEGER, "
              "scope TEXT NOT NULL CHECK (scope IN ('text','paragraphs','file')), selected_text TEXT, paragraphs TEXT, note TEXT NOT NULL, "
              "deleted INTEGER NOT NULL DEFAULT 0); INSERT INTO annotations (file, created, row_beg, col_beg, row_end, col_end, scope, selected_text, note) "
@@ -694,7 +694,7 @@ static void t_filters(void) {
     CHECK_INT(json_getbool(j, "ok", 0), 1); json_free(j);
     t = content_text(); { char want[1200]; const char *sl = strrchr(f, '/'); snprintf(want, sizeof want, "%.*s\nbanana\napple\ncherry\nna\xC3\xAFve\n", (int)(sl - f), f); CHECK_STR(t, want); } free(t);
     expect_ok(CLI("undo"));
-    j = filter_json(1, 1, 1, 1, "printenv WINLESS_FILE", 0, 10); json_free(j);
+    j = filter_json(1, 1, 1, 1, "printenv WINMORE_FILE", 0, 10); json_free(j);
     t = content_text(); CHECK_CONTAINS(t, "filt.txt\nbanana"); free(t);
     expect_ok(CLI("undo"));
 

@@ -4,7 +4,7 @@
  * the command; edits.c checks what comes back.
  */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
+#include "winmore.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,7 +47,7 @@ void llm_user_message(sb_t *out, const char *doc, size_t doclen, const char *ann
     sb_puts(out, "\n</annotations>\n\nPropose the edits as JSON.\n");
 }
 
-/* The request as JSON, for a command given in $WINLESS_LLM: {"system": ..., "user": ..., "model": ...} on its standard input. */
+/* The request as JSON, for a command given in $WINMORE_LLM: {"system": ..., "user": ..., "model": ...} on its standard input. */
 void llm_request_json(sb_t *out, const char *system, const char *user, size_t userlen, const char *model) {
     sb_puts(out, "{\"system\":"); json_put_string(out, system, strlen(system));
     sb_puts(out, ",\"user\":"); json_put_string(out, user, userlen);
@@ -56,10 +56,10 @@ void llm_request_json(sb_t *out, const char *system, const char *user, size_t us
 }
 
 /* The `claude -p` command: no tools, no session kept, our own system prompt; the user message goes on standard input and the reply
- * comes back on standard output.  The executable is $WINLESS_CLAUDE if set (a test double, or a path), else `claude`.
+ * comes back on standard output.  The executable is $WINMORE_CLAUDE if set (a test double, or a path), else `claude`.
  * Returns a NULL-terminated argv (free with llm_free_argv). */
 char **llm_claude_argv(const char *system, const char *model, const char *effort) {
-    const char *exe = getenv("WINLESS_CLAUDE"); if (!exe || !*exe) exe = "claude";
+    const char *exe = getenv("WINMORE_CLAUDE"); if (!exe || !*exe) exe = "claude";
     char **a = xmalloc(16 * sizeof *a); int n = 0;
     a[n++] = xstrdup(exe); a[n++] = xstrdup("-p");
     a[n++] = xstrdup("--tools"); a[n++] = xstrdup("");

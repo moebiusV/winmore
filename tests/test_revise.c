@@ -168,7 +168,7 @@ static void t_commit_only_when_the_file_was_clean(void) {
     jv *a = review_do("accept", 1); json_free(a);
     jv *fin = review_do("finish", 0);
     CHECK_INT(json_getbool(fin, "written", 0), 1); CHECK(json_get(fin, "commit")->t == J_STR); CHECK_CONTAINS(json_gets(fin, "note", NULL), "committed"); json_free(fin);
-    CHECK_STR(git_out(repo, "git log --format=%s | head -1"), "winless: revision of book.md (1 of 2 changes accepted)\n");
+    CHECK_STR(git_out(repo, "git log --format=%s | head -1"), "winmore: revision of book.md (1 of 2 changes accepted)\n");
     CHECK_STR(git_out(repo, "git log --oneline | wc -l | tr -d ' '"), "2\n");
     CHECK_STR(git_out(repo, "git status --porcelain"), "");                                                           /* nothing left over */
 }
@@ -230,9 +230,9 @@ static void t_cancel_stops_the_model(void) {
 }
 
 static void t_a_slow_model_times_out(void) {
-    setenv("WINLESS_LLM_TIMEOUT", "1", 1);
+    setenv("WINMORE_LLM_TIMEOUT", "1", 1);
     start_server();
-    unsetenv("WINLESS_LLM_TIMEOUT");
+    unsetenv("WINMORE_LLM_TIMEOUT");
     open_doc("rv5.txt", DOC); mark_doc(); put_file("REPLY", "{\"edits\":[]}"); put_file("DELAY", "30");
     expect_ok(CLI("revise"));
     jv *st = wait_state("error"); CHECK_CONTAINS(json_gets(st, "error", NULL), "in time"); json_free(st);
@@ -285,9 +285,9 @@ static void t_no_notes_means_no_request(void) {
 static void t_the_claude_backend_command_line(void) {
     char *script = make_script("fake-claude.sh",
         "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$FAKE_DIR/ARGS\"\npwd > \"$FAKE_DIR/CWD\"\ncat > \"$FAKE_DIR/REQ\"\ncat \"$FAKE_DIR/REPLY\"\n");
-    char *safe = getenv("WINLESS_CLAUDE"); char *keep_safe = safe ? xstrdup(safe) : NULL;
-    char *llm = getenv("WINLESS_LLM"); char *keep_llm = llm ? xstrdup(llm) : NULL;
-    setenv("WINLESS_LLM", "", 1); setenv("WINLESS_CLAUDE", script, 1);       /* an empty $WINLESS_LLM means: use the claude backend */
+    char *safe = getenv("WINMORE_CLAUDE"); char *keep_safe = safe ? xstrdup(safe) : NULL;
+    char *llm = getenv("WINMORE_LLM"); char *keep_llm = llm ? xstrdup(llm) : NULL;
+    setenv("WINMORE_LLM", "", 1); setenv("WINMORE_CLAUDE", script, 1);       /* an empty $WINMORE_LLM means: use the claude backend */
     start_server();
     open_doc("rv8.txt", DOC); mark_doc(); set_reply_mixed();
     expect_ok(CLI("revise", "--wait"));
@@ -296,7 +296,7 @@ static void t_the_claude_backend_command_line(void) {
     CHECK_CONTAINS(args, "editing assistant");                                                    /* the fixed instructions travel as the system prompt */
     free(args);
     char *req = slurp("REQ"); CHECK_CONTAINS(req, "<document>"); CHECK_CONTAINS(req, "very good"); free(req);       /* the document and notes arrive on stdin */
-    char *cwd = slurp("CWD"); CHECK_CONTAINS(cwd, "winless"); CHECK(!strstr(cwd, "rv8")); free(cwd);                /* run in winless's own directory, not the book's */
+    char *cwd = slurp("CWD"); CHECK_CONTAINS(cwd, "winmore"); CHECK(!strstr(cwd, "rv8")); free(cwd);                /* run in winmore's own directory, not the book's */
     jv *st = review_status(); CHECK_STR(json_gets(st, "backend", NULL), "claude"); CHECK_INT(json_get(st, "islands")->n, 2); json_free(st);
     json_free(review_do("cancel", 0));
     jv *r = post_json("/cmd", "{\"cmd\":\"backend\",\"value\":\"api\"}"); CHECK_INT(json_getbool(r, "ok", 0), 1); json_free(r);
@@ -305,8 +305,8 @@ static void t_the_claude_backend_command_line(void) {
     r = post_json("/cmd", "{\"cmd\":\"backend\",\"value\":\"claude\"}"); json_free(r);
     expect_ok(CLI("revise", "--wait"));                                                          /* and back */
     json_free(review_do("cancel", 0));
-    if (keep_llm) setenv("WINLESS_LLM", keep_llm, 1);
-    if (keep_safe) setenv("WINLESS_CLAUDE", keep_safe, 1);
+    if (keep_llm) setenv("WINMORE_LLM", keep_llm, 1);
+    if (keep_safe) setenv("WINMORE_CLAUDE", keep_safe, 1);
     free(keep_llm); free(keep_safe);
 }
 
@@ -349,6 +349,70 @@ static void t_the_author_can_use_their_own_wording(void) {
     run_t bad = CLI("review", "accept", "9"); CHECK_INT(bad.code, 1); free(bad.out);
 }
 
+/* A program (not the model) hands over its own edits; the author comments on one, the program answers and changes its proposal, and the author decides. */
+static void t_proposals_from_a_program_and_a_discussion(void) {
+    start_server();
+    open_doc("rvp.txt", DOC);
+    rm_file("REQ");
+    const char *props = "{\"edits\":[{\"id\":\"p1\",\"category\":\"defect\",\"source\":\"[3]\",\"find\":\"very good\",\"replace\":\"good\",\"why\":\"filler\"},"
+                        "{\"id\":\"p2\",\"category\":\"cut\",\"find\":\"quite poor\",\"replace\":\"poor\",\"why\":\"tighter\"},"
+                        "{\"id\":\"p3\",\"find\":\"not in the text\",\"replace\":\"x\"}]}";
+    char *pf = tmp_write("props.json", props, strlen(props));
+    run_t r = CLI("propose", pf); CHECK_INT(r.code, 0); CHECK_CONTAINS(r.out, "3 edit(s), 2 usable, 2 change(s)"); free(r.out);
+    char *req = slurp("REQ"); CHECK_STR(req, ""); free(req);                      /* no model was asked */
+    run_t again = CLI("propose", pf); CHECK_INT(again.code, 1); free(again.out);  /* a review is already open */
+
+    jv *st = review_status();
+    CHECK_STR(json_gets(st, "state", NULL), "ready"); CHECK_STR(json_gets(st, "layout", NULL), "pane"); CHECK_STR(json_gets(st, "backend", NULL), "program");
+    CHECK_INT(json_get(st, "islands")->n, 2); CHECK_INT(json_get(st, "problems")->n, 1); CHECK_INT(json_getnum(st, "awaiting", 0), 0);
+    const jv *i1 = json_get(st, "islands")->items[0];
+    CHECK_STR(json_gets(i1, "id", NULL), "p1"); CHECK_STR(json_gets(i1, "category", NULL), "defect"); CHECK_STR(json_gets(i1, "source", NULL), "[3]");
+    json_free(st);
+
+    run_t w = CLI("review", "wait", "--timeout", "1"); CHECK_INT(w.code, 3); free(w.out);       /* nothing to answer yet: it times out */
+    expect_ok(CLI("review", "comment", "1", "why is this filler?"));
+    st = review_status(); CHECK_INT(json_getnum(st, "awaiting", 0), 1); CHECK_INT(json_getnum(st, "comments", 0), 1);
+    const jv *th = json_get(json_get(st, "islands")->items[0], "thread");
+    CHECK_INT(th->n, 1); CHECK_STR(json_gets(th->items[0], "from", NULL), "author"); CHECK_STR(json_gets(th->items[0], "text", NULL), "why is this filler?"); json_free(st);
+    w = CLI("review", "wait", "--timeout", "5"); CHECK_INT(w.code, 0); CHECK_CONTAINS(w.out, "change 1 (p1): why is this filler?"); free(w.out);
+
+    expect_ok(CLI("review", "reply", "1", "--say", "fair; I will keep the adjective", "--replace", "very fine"));
+    st = review_status(); const jv *j1 = json_get(st, "islands")->items[0];
+    CHECK_INT(json_getnum(st, "awaiting", 0), 0); CHECK_STR(json_gets(j1, "new", NULL), "The very fine day began."); CHECK_STR(json_gets(j1, "decision", NULL), "pending");
+    CHECK_INT(json_get(j1, "thread")->n, 2); CHECK_STR(json_gets(json_get(j1, "thread")->items[1], "from", NULL), "assistant"); json_free(st);
+    run_t bad = CLI("review", "reply", "9", "x"); CHECK_INT(bad.code, 1); free(bad.out);
+    run_t empty = CLI("review", "comment", "1", ""); CHECK_INT(empty.code, 1); free(empty.out);
+
+    expect_ok(CLI("review", "accept", "1")); expect_ok(CLI("review", "drop", "2"));
+    expect_ok(CLI("review", "undecide", "2")); expect_ok(CLI("review", "accept", "2"));
+    run_t fin = CLI("review", "finish"); CHECK_INT(fin.code, 0); CHECK_CONTAINS(fin.out, "accepted 2"); free(fin.out);
+    char *t = content_text(); CHECK_STR(t, "The very fine day began.\n\nSecond line is fine.\nThird has poor words.\n"); free(t);
+}
+
+/* The decisions and the discussion are kept beside the proposals as they are made, so a review can be closed and resumed, and what was decided is a record. */
+static void t_a_proposal_review_resumes_where_it_stopped(void) {
+    start_server();
+    open_doc("rvq.txt", DOC);
+    const char *props = "{\"edits\":[{\"id\":\"a1\",\"find\":\"very good\",\"replace\":\"good\",\"why\":\"filler\"},"
+                        "{\"id\":\"a2\",\"find\":\"quite poor\",\"replace\":\"poor\",\"why\":\"tighter\"}]}";
+    char *pf = tmp_write("props2.json", props, strlen(props));
+    char sf[900]; snprintf(sf, sizeof sf, "%.*s.state.json", (int)(strlen(pf) - 5), pf);
+    expect_ok(CLI("propose", pf));
+    expect_ok(CLI("review", "comment", "1", "hold on, why?")); expect_ok(CLI("review", "accept", "2"));
+    size_t n; char *saved = read_file(sf, &n); CHECK(saved != NULL); CHECK_CONTAINS(saved, "hold on, why?"); CHECK_CONTAINS(saved, "\"key\":\"a2\",\"decision\":\"accepted\""); free(saved);
+    expect_ok(CLI("review", "cancel"));                                          /* the window's review is gone; the file is not */
+    expect_ok(CLI("propose", pf));
+    jv *st = review_status(); const jv *i1 = json_get(st, "islands")->items[0], *i2 = json_get(st, "islands")->items[1];
+    CHECK_STR(json_gets(i2, "decision", NULL), "accepted"); CHECK_STR(json_gets(i1, "decision", NULL), "pending");
+    CHECK_INT(json_get(i1, "thread")->n, 1); CHECK_INT(json_getnum(st, "awaiting", 0), 1); CHECK_INT(json_getnum(st, "comments", 0), 1); json_free(st);
+    expect_ok(CLI("review", "reply", "1", "--say", "ok, keeping it", "--replace", "very good indeed"));
+    expect_ok(CLI("review", "cancel")); expect_ok(CLI("propose", pf));
+    st = review_status(); CHECK_STR(json_gets(json_get(st, "islands")->items[0], "new", NULL), "The very good indeed day began."); json_free(st);
+    expect_ok(CLI("review", "accept", "1"));
+    run_t fin = CLI("review", "finish"); CHECK_INT(fin.code, 0); free(fin.out);
+    saved = read_file(sf, &n); CHECK_CONTAINS(saved, "\"finished\":true"); CHECK_CONTAINS(saved, "ok, keeping it"); free(saved);
+}
+
 int main(void) {
     testlib_init();
     snprintf(fake_dir, sizeof fake_dir, "%s/fake", tmp_dir()); mkdir(fake_dir, 0755);
@@ -360,8 +424,8 @@ int main(void) {
         "if [ -f \"$FAKE_DIR/EXIT\" ]; then echo 'the model went wrong' >&2; exit \"$(cat \"$FAKE_DIR/EXIT\")\"; fi\n"
         "cat \"$FAKE_DIR/REPLY\"\n");
     char cmd[900]; snprintf(cmd, sizeof cmd, "sh %s", model);
-    setenv("WINLESS_LLM", cmd, 1);                                           /* every test's server asks this fake model ... */
-    setenv("WINLESS_CLAUDE", make_script("safe-claude.sh", "#!/bin/sh\ncat > /dev/null\necho '{\"edits\":[]}'\n"), 1);   /* ... and the real claude can never be run by mistake */
+    setenv("WINMORE_LLM", cmd, 1);                                           /* every test's server asks this fake model ... */
+    setenv("WINMORE_CLAUDE", make_script("safe-claude.sh", "#!/bin/sh\ncat > /dev/null\necho '{\"edits\":[]}'\n"), 1);   /* ... and the real claude can never be run by mistake */
     static const testcase tests[] = {
         { "accept_some_reject_some_and_finish", t_accept_some_reject_some_and_finish, 0 },
         { "commit_only_when_the_file_was_clean", t_commit_only_when_the_file_was_clean, 0 },
@@ -376,6 +440,8 @@ int main(void) {
         { "text_that_changed_while_the_model_worked", t_text_that_changed_while_the_model_worked, 0 },
         { "the_author_can_use_their_own_wording", t_the_author_can_use_their_own_wording, 0 },
         { "the_claude_backend_command_line", t_the_claude_backend_command_line, 0 },
+        { "proposals_from_a_program_and_a_discussion", t_proposals_from_a_program_and_a_discussion, 0 },
+        { "a_proposal_review_resumes_where_it_stopped", t_a_proposal_review_resumes_where_it_stopped, 0 },
     };
     return run_tests(tests, sizeof tests / sizeof *tests) ? 1 : 0;
 }

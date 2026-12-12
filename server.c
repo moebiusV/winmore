@@ -1,11 +1,11 @@
-/* server.c -- the winless HTTP/SSE server: one thread, one poll() loop.
+/* server.c -- the winmore HTTP/SSE server: one thread, one poll() loop.
  * Copyright (C) 2026 David Walther.  GPL-3.0-or-later.
  *
  * Endpoints:  GET /  /ping  /content  /status  /wait  /events (Server-Sent Events)    POST /event  /cmd
  */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
-#include "winless_source.h"
+#include "winmore.h"
+#include "winmore_source.h"
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <time.h>
@@ -252,7 +252,11 @@ static void h_events(conn *c) {
 static void h_index(conn *c) {
     size_t len;
     char *html = read_file(viewer_html_path(), &len);
-    if (!html) { respond_err(c, 500, "cannot read viewer.html (set WINLESS_HTML)"); return; }
+    if (!html) {
+        char tried[2048], msg[2200]; viewer_html_find(tried, sizeof tried);
+        snprintf(msg, sizeof msg, "cannot read viewer.html (looked in: %s; set WINMORE_HTML)", tried);
+        respond_err(c, 500, msg); return;
+    }
     respond(c, 200, "text/html; charset=utf-8", html, len);
     free(html);
 }
@@ -320,7 +324,7 @@ static void text_changed(void) {                    /* tell every page to re-rea
 /* Write the text to the file by way of a temporary file in the same directory, so a crash cannot leave half a file. */
 static const char *write_atomic(const char *path, const char *data, size_t len) {
     size_t pl = strlen(path);
-    char *tmp = xmalloc(pl + 16); snprintf(tmp, pl + 16, "%s.winless.tmp", path);
+    char *tmp = xmalloc(pl + 16); snprintf(tmp, pl + 16, "%s.winmore.tmp", path);
     FILE *f = fopen(tmp, "wb");
     if (!f) { free(tmp); return "cannot create the temporary file next to the original"; }
     int ok = fwrite(data, 1, len, f) == len && fflush(f) == 0 && fsync(fileno(f)) == 0;
@@ -336,12 +340,12 @@ static const char *write_atomic(const char *path, const char *data, size_t len) 
 
 /* ------------------------------------------------------------------------------------------------ history
  * Every write first keeps what it is about to replace, so any write can be undone later with `revert` -- and a revert is a write,
- * so it keeps what it replaces too.  Snapshots live in ~/.local/share/winless/history/<hash>-<name>/NNNNNN.<time>.prev */
+ * so it keeps what it replaces too.  Snapshots live in ~/.local/share/winmore/history/<hash>-<name>/NNNNNN.<time>.prev */
 static void history_dir(const char *path, char *buf, size_t n) {
     unsigned long long h = 1469598103934665603ULL;                       /* FNV-1a of the full path */
     for (const char *p = path; *p; p++) { h ^= (unsigned char)*p; h *= 1099511628211ULL; }
     const char *base = strrchr(path, '/'); base = base ? base + 1 : path;
-    char dir[1024]; winless_data_dir(dir, sizeof dir);
+    char dir[1024]; winmore_data_dir(dir, sizeof dir);
     char hd[1100]; snprintf(hd, sizeof hd, "%s/history", dir); mkdir(hd, 0755);
     char nm[80]; size_t k = 0; for (; base[k] && k < 60; k++) nm[k] = (base[k] == '/' || base[k] == '%') ? '_' : base[k]; nm[k] = 0;
     snprintf(buf, n, "%s/%016llx-%s", hd, h, nm); mkdir(buf, 0755);
@@ -445,7 +449,7 @@ static const char *run_filter(const char *cmd, const char *cwd, const char *in, 
         dup2(pin[0], 0); dup2(pout[1], 1); dup2(perr[1], 2);
         for (int fd = 3; fd < 1024; fd++) close(fd);                  /* not the listening socket, not the clients */
         if (cwd && *cwd && chdir(cwd) != 0) { /* run where we are */ }
-        if (H.path) setenv("WINLESS_FILE", H.path, 1);
+        if (H.path) setenv("WINMORE_FILE", H.path, 1);
         execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
         _exit(127);
     }
@@ -535,7 +539,7 @@ static void annotate_command(const jv *v, sb_t *r) {
         else if (last == r1) { scope = "text"; size_t bl = b - a; if (bl && H.text[a + bl - 1] == '\n') bl--; sel = xstrndup(H.text + a, bl); }
         else { scope = "paragraphs"; snprintf(paras, sizeof paras, "%ld-%ld", r1, last); }
     }
-    err = store_add(H.path, r1, c1, r2, c2, scope, sel, paras[0] ? paras : NULL, note ? note : "", kind, &id);
+    err = store_add(H.path, r1, c1, r2, c2, scope, sel, paras[0] ? paras : NULL, note ? note : "", kind, H.text, H.textlen, &id);
     free(sel);
     if (err) { put_result(r, err); return; }
     const char *m = "{\"cmd\":\"reload\"}"; broadcast(m, strlen(m));        /* pages redraw their annotations */
@@ -554,6 +558,8 @@ typedef struct {
 static job_t g_job;
 
 enum { RV_NONE, RV_RUNNING, RV_READY, RV_ERROR };
+typedef struct { int from; time_t t; char *text; } rv_msg;      /* one line of a discussion; from: 0 the author, 1 the assistant */
+typedef struct { rv_msg *m; size_t n; } rv_thread;
 static struct {
     int state; char *error, *raw;
     char *base; size_t baselen; int base_dirty;                   /* the text the model was asked about, and whether it had unsaved edits */
@@ -562,13 +568,18 @@ static struct {
     keep_span *keep; size_t nkeep;
     long *ann; size_t nann;                                       /* the notes this revision answers */
     char scope[24], backend[16]; double started;
+    int layout;                                                   /* 0: the model's review, changes shown in place; 1: a program's proposals, in the pane layout */
+    rv_thread *thr; long comments;                                /* a discussion per change; how many comments the author has made in all */
+    char *state_path;                                             /* where decisions and discussions are kept as they happen (a program's proposals only) */
 } RV;
-static char g_backend[16];                                        /* set with the `backend` command; else $WINLESS_BACKEND; else claude */
+static char g_backend[16];                                        /* set with the `backend` command; else $WINMORE_BACKEND; else claude */
 
 static void rv_clear(void) {
     free(RV.error); free(RV.raw); free(RV.base);
     edits_free(RV.edits, RV.nedits); islands_free(RV.isl, RV.nisl);
     if (RV.custom) for (size_t i = 0; i < RV.nisl; i++) free(RV.custom[i]);
+    if (RV.thr) for (size_t i = 0; i < RV.nisl; i++) { for (size_t k = 0; k < RV.thr[i].n; k++) free(RV.thr[i].m[k].text); free(RV.thr[i].m); }
+    free(RV.thr); free(RV.state_path);
     free(RV.custom); free(RV.decision); free(RV.keep); free(RV.ann);
     memset(&RV, 0, sizeof RV);
 }
@@ -593,7 +604,7 @@ static const char *job_start(char *const argv[], const char *input, size_t inlen
     if (pipe(pin) < 0) return "cannot start the model command";
     if (pipe(pout) < 0) { close(pin[0]); close(pin[1]); return "cannot start the model command"; }
     if (pipe(perr) < 0) { close(pin[0]); close(pin[1]); close(pout[0]); close(pout[1]); return "cannot start the model command"; }
-    char dir[1024]; winless_data_dir(dir, sizeof dir);
+    char dir[1024]; winmore_data_dir(dir, sizeof dir);
     pid_t pid = fork();
     if (pid < 0) { close(pin[0]); close(pin[1]); close(pout[0]); close(pout[1]); close(perr[0]); close(perr[1]); return "cannot start the model command"; }
     if (pid == 0) {
@@ -616,6 +627,18 @@ static const char *job_start(char *const argv[], const char *input, size_t inlen
 
 static void rv_fail(const char *msg) { free(RV.error); RV.error = xstrdup(msg); RV.state = RV_ERROR; tell_pages_review(); }
 
+/* A list of edits is in hand (from the model, or from a program): check them against the text, group them, and open the review. */
+static void rv_ready(edit_item *e, size_t n) {
+    edits_verify(RV.base, RV.baselen, e, n, RV.keep, RV.nkeep);
+    RV.edits = e; RV.nedits = n;
+    RV.nisl = edits_islands(RV.base, RV.baselen, e, n, &RV.isl);
+    size_t m = RV.nisl ? RV.nisl : 1;
+    RV.decision = xmalloc(m * sizeof *RV.decision); memset(RV.decision, 0, m * sizeof *RV.decision);
+    RV.custom = xmalloc(m * sizeof *RV.custom); memset(RV.custom, 0, m * sizeof *RV.custom);
+    RV.thr = xmalloc(m * sizeof *RV.thr); memset(RV.thr, 0, m * sizeof *RV.thr);
+    RV.state = RV_READY; tell_pages_review();
+}
+
 /* The model has finished (or failed): turn its reply into a review. */
 static void rv_job_done(int status, int timed_out, const sb_t *out, const sb_t *err) {
     if (RV.state != RV_RUNNING) return;
@@ -623,7 +646,7 @@ static void rv_job_done(int status, int timed_out, const sb_t *out, const sb_t *
     snprintf(tail, sizeof tail, "%s", err->s + from);
     for (size_t i = strlen(tail); i > 0 && (tail[i - 1] == '\n' || tail[i - 1] == '\r' || tail[i - 1] == ' '); i--) tail[i - 1] = 0;
     char msg[600];
-    if (timed_out) { rv_fail("the model did not answer in time (raise $WINLESS_LLM_TIMEOUT, in seconds, if the file is large)"); return; }
+    if (timed_out) { rv_fail("the model did not answer in time (raise $WINMORE_LLM_TIMEOUT, in seconds, if the file is large)"); return; }
     if (status == 127) { snprintf(msg, sizeof msg, "cannot run the model command: %s", tail); rv_fail(msg); return; }
     if (status != 0) { snprintf(msg, sizeof msg, "the model command failed (exit %d)%s%s", status, tail[0] ? ": " : "", tail); rv_fail(msg); return; }
     edit_item *e; size_t n;
@@ -632,12 +655,7 @@ static void rv_job_done(int status, int timed_out, const sb_t *out, const sb_t *
         RV.raw = xstrndup(out->s, out->len < 4000 ? out->len : 4000);
         snprintf(msg, sizeof msg, "the model's reply could not be used: %s", perr); rv_fail(msg); return;
     }
-    edits_verify(RV.base, RV.baselen, e, n, RV.keep, RV.nkeep);
-    RV.edits = e; RV.nedits = n;
-    RV.nisl = edits_islands(RV.base, RV.baselen, e, n, &RV.isl);
-    RV.decision = xmalloc((RV.nisl ? RV.nisl : 1) * sizeof *RV.decision); memset(RV.decision, 0, (RV.nisl ? RV.nisl : 1) * sizeof *RV.decision);
-    RV.custom = xmalloc((RV.nisl ? RV.nisl : 1) * sizeof *RV.custom); memset(RV.custom, 0, (RV.nisl ? RV.nisl : 1) * sizeof *RV.custom);
-    RV.state = RV_READY; tell_pages_review();
+    rv_ready(e, n);
 }
 
 /* Called between requests: feed the model its input, collect its output, notice when it is done or late. */
@@ -750,7 +768,7 @@ static void revise_command(const jv *v, sb_t *r) {
     if (RV.state == RV_READY) { put_result(r, "there is a review waiting: finish it (Enter) or cancel it (Esc) first"); return; }
     rv_clear();
     RV.base = xstrndup(H.text, H.textlen); RV.baselen = H.textlen; RV.base_dirty = is_dirty();
-    const char *which = json_gets(v, "backend", NULL); if (!which || !*which) which = g_backend[0] ? g_backend : getenv("WINLESS_BACKEND");
+    const char *which = json_gets(v, "backend", NULL); if (!which || !*which) which = g_backend[0] ? g_backend : getenv("WINMORE_BACKEND");
     if (!which || !*which) which = "claude";
     snprintf(RV.backend, sizeof RV.backend, "%s", which);
     snprintf(RV.scope, sizeof RV.scope, "%s", json_get(v, "id") ? "note" : json_get(v, "r1") ? "selection" : "file");
@@ -759,24 +777,115 @@ static void revise_command(const jv *v, sb_t *r) {
     if (err) { sb_free(&annjson); rv_clear(); put_result(r, err); return; }
     if (RV.nann == 0) { sb_free(&annjson); rv_clear(); put_result(r, "no open notes to revise (mark text with n or s first)"); return; }
     sb_t user; sb_init(&user); llm_user_message(&user, H.text, H.textlen, annjson.s); sb_free(&annjson);
-    const char *cmd = getenv("WINLESS_LLM"); sb_t reqjson; sb_init(&reqjson);
+    const char *cmd = getenv("WINMORE_LLM"); sb_t reqjson; sb_init(&reqjson);
     char **argv = NULL; char *shargv[4]; char *const *runargv = NULL; const char *input = NULL; size_t inlen = 0;
     if (cmd && *cmd) {                                            /* any command: the request as JSON on stdin, the reply on stdout */
         snprintf(RV.backend, sizeof RV.backend, "custom");
-        llm_request_json(&reqjson, llm_system_prompt(), user.s, user.len, getenv("WINLESS_MODEL"));
+        llm_request_json(&reqjson, llm_system_prompt(), user.s, user.len, getenv("WINMORE_MODEL"));
         shargv[0] = "/bin/sh"; shargv[1] = "-c"; shargv[2] = (char *)cmd; shargv[3] = NULL; runargv = shargv; input = reqjson.s; inlen = reqjson.len;
     } else if (!strcmp(RV.backend, "claude")) {
-        argv = llm_claude_argv(llm_system_prompt(), getenv("WINLESS_MODEL"), getenv("WINLESS_EFFORT")); runargv = argv; input = user.s; inlen = user.len;
+        argv = llm_claude_argv(llm_system_prompt(), getenv("WINMORE_MODEL"), getenv("WINMORE_EFFORT")); runargv = argv; input = user.s; inlen = user.len;
     } else if (!strcmp(RV.backend, "api")) {
         sb_free(&user); sb_free(&reqjson); rv_clear(); put_result(r, "the api backend is not built yet: use the claude backend (:set backend claude)"); return;
     } else { sb_free(&user); sb_free(&reqjson); rv_clear(); put_result(r, "the backend must be claude or api"); return; }
-    const char *tmo = getenv("WINLESS_LLM_TIMEOUT"); double timeout = tmo && atof(tmo) > 0 ? atof(tmo) : 900;
+    const char *tmo = getenv("WINMORE_LLM_TIMEOUT"); double timeout = tmo && atof(tmo) > 0 ? atof(tmo) : 900;
     err = job_start(runargv, input, inlen, timeout);
     llm_free_argv(argv); sb_free(&user); sb_free(&reqjson);
     if (err) { rv_clear(); put_result(r, err); return; }
     RV.state = RV_RUNNING; RV.started = now_monotonic();
     tell_pages_review();
     sb_printf(r, "{\"ok\":true,\"started\":true,\"notes\":%zu,\"backend\":\"%s\"}", RV.nann, RV.backend);
+}
+
+/* ---- the state of a proposal review, kept in a file beside the proposals, written as each decision is made, so a review can be closed and resumed
+ * and so that what the author decided (and said) stays as a record.  A change is known by its edit's id, or by its text when it has none. */
+static const char *decision_name(int d);
+static const char *island_key(size_t g) { const edit_item *e = &RV.edits[RV.isl[g].idx[0]]; return e->id ? e->id : e->find; }
+static void rv_save(int finished) {
+    if (!RV.state_path || RV.state != RV_READY) return;
+    sb_t o; sb_init(&o);
+    sb_puts(&o, "{\"file\":"); json_put_string(&o, H.path ? H.path : "", H.path ? strlen(H.path) : 0);
+    sb_printf(&o, ",\"saved\":%ld,\"finished\":%s,\"items\":[", (long)time(NULL), finished ? "true" : "false");
+    for (size_t g = 0; g < RV.nisl; g++) {
+        const char *k = island_key(g);
+        sb_printf(&o, "%s{\"key\":", g ? "," : ""); json_put_string(&o, k, strlen(k));
+        sb_printf(&o, ",\"decision\":\"%s\",\"custom\":", decision_name(RV.decision[g]));
+        if (RV.custom[g]) json_put_string(&o, RV.custom[g], strlen(RV.custom[g])); else sb_puts(&o, "null");
+        sb_puts(&o, ",\"edits\":[");
+        for (size_t q = 0; q < RV.isl[g].nidx; q++) {
+            const edit_item *e = &RV.edits[RV.isl[g].idx[q]];
+            sb_printf(&o, "%s{\"replace\":", q ? "," : ""); json_put_string(&o, e->replace, strlen(e->replace));
+            sb_puts(&o, ",\"why\":"); json_put_string(&o, e->why, strlen(e->why)); sb_putc(&o, '}');
+        }
+        sb_puts(&o, "],\"thread\":[");
+        for (size_t q = 0; q < RV.thr[g].n; q++) {
+            const rv_msg *mm = &RV.thr[g].m[q];
+            sb_printf(&o, "%s{\"from\":\"%s\",\"t\":%ld,\"text\":", q ? "," : "", mm->from ? "assistant" : "author", (long)mm->t); json_put_string(&o, mm->text, strlen(mm->text)); sb_putc(&o, '}');
+        }
+        sb_puts(&o, "]}");
+    }
+    sb_puts(&o, "]}\n");
+    (void)write_atomic(RV.state_path, o.s, o.len);
+    sb_free(&o);
+}
+static void rv_resume(void) {                                     /* pick up what an earlier session of this review decided and said */
+    size_t sl; char *txt = RV.state_path ? read_file(RV.state_path, &sl) : NULL;
+    if (!txt) return;
+    jv *root = json_parse(txt, sl); free(txt);
+    const jv *items = root ? json_get(root, "items") : NULL;
+    if (!items || items->t != J_ARR) { json_free(root); return; }
+    for (size_t g = 0; g < RV.nisl; g++) {
+        const char *k = island_key(g);
+        for (size_t i = 0; i < items->n; i++) {
+            const jv *it = items->items[i]; const char *ik = json_gets(it, "key", NULL);
+            if (!ik || strcmp(ik, k)) continue;
+            const char *d = json_gets(it, "decision", NULL);
+            RV.decision[g] = d && !strcmp(d, "accepted") ? 1 : d && !strcmp(d, "rejected") ? 2 : 0;
+            const char *c = json_gets(it, "custom", NULL); if (c) RV.custom[g] = xstrdup(c);
+            const jv *ed = json_get(it, "edits");
+            for (size_t q = 0; ed && q < ed->n && q < RV.isl[g].nidx; q++) {
+                edit_item *e = &RV.edits[RV.isl[g].idx[q]]; const char *rp = json_gets(ed->items[q], "replace", NULL), *wy = json_gets(ed->items[q], "why", NULL);
+                if (rp && strcmp(rp, e->replace)) { free(e->replace); e->replace = xstrdup(rp); }
+                if (wy && strcmp(wy, e->why)) { free(e->why); e->why = xstrdup(wy); }
+            }
+            const jv *th = json_get(it, "thread");
+            for (size_t q = 0; th && q < th->n; q++) {
+                const char *fr = json_gets(th->items[q], "from", NULL), *tx = json_gets(th->items[q], "text", NULL); if (!tx) continue;
+                rv_thread *t = &RV.thr[g]; t->m = xrealloc(t->m, (t->n + 1) * sizeof *t->m);
+                t->m[t->n].from = fr && !strcmp(fr, "assistant"); t->m[t->n].t = (time_t)json_getnum(th->items[q], "t", 0); t->m[t->n].text = xstrdup(tx); t->n++;
+                if (!t->m[t->n - 1].from) RV.comments++;
+            }
+            break;
+        }
+    }
+    json_free(root);
+    island *ni; size_t nn = edits_islands(RV.base, RV.baselen, RV.edits, RV.nedits, &ni);   /* replacements from earlier replies change the shown text */
+    if (nn == RV.nisl) { islands_free(RV.isl, RV.nisl); RV.isl = ni; } else islands_free(ni, nn);
+}
+
+/* propose: a program (not the model) hands over its own list of edits; they are checked and shown in the review exactly as the model's are */
+static void propose_command(const jv *v, sb_t *r) {
+    if (!H.path) { put_result(r, "no file: the text was not opened from a file, so there is nothing to write the accepted changes to"); return; }
+    if (g_job.active || RV.state == RV_RUNNING) { put_result(r, "a revision is already running"); return; }
+    if (RV.state == RV_READY) { put_result(r, "there is a review waiting: finish it or cancel it first"); return; }
+    size_t jl = 0; const char *js = json_gets(v, "json", &jl);
+    if (!js || !jl) { put_result(r, "no proposals given"); return; }
+    edit_item *e; size_t n;
+    const char *perr = edits_parse(js, jl, &e, &n);
+    if (perr) { put_result(r, perr); return; }
+    rv_clear();
+    RV.base = xstrndup(H.text, H.textlen); RV.baselen = H.textlen; RV.base_dirty = is_dirty();
+    snprintf(RV.backend, sizeof RV.backend, "program"); snprintf(RV.scope, sizeof RV.scope, "proposals"); RV.layout = 1;
+    sb_t annjson; sb_init(&annjson);
+    const char *err = rv_collect(v, &annjson);                    /* the keep marks, and the open notes the edits may answer */
+    sb_free(&annjson);
+    if (err) { edits_free(e, n); rv_clear(); put_result(r, err); return; }
+    RV.started = now_monotonic();
+    const char *sp = json_gets(v, "state", NULL); if (sp && *sp) RV.state_path = xstrdup(sp);
+    rv_ready(e, n);
+    rv_resume(); rv_save(0);
+    size_t ok = 0; for (size_t i = 0; i < RV.nedits; i++) if (RV.edits[i].ok) ok++;
+    sb_printf(r, "{\"ok\":true,\"edits\":%zu,\"usable\":%zu,\"changes\":%zu}", RV.nedits, ok, RV.nisl);
 }
 
 /* ---- the review ---- */
@@ -797,6 +906,8 @@ static void review_status_json(sb_t *r) {
     sb_puts(r, ",\"error\":"); if (RV.error) json_put_string(r, RV.error, strlen(RV.error)); else sb_puts(r, "null");
     sb_puts(r, ",\"raw\":"); if (RV.raw) json_put_string(r, RV.raw, strlen(RV.raw)); else sb_puts(r, "null");
     long a, rj, p; rv_counts(&a, &rj, &p);
+    long awaiting = 0; for (size_t g = 0; RV.thr && g < RV.nisl; g++) if (RV.thr[g].n && RV.thr[g].m[RV.thr[g].n - 1].from == 0) awaiting++;
+    sb_printf(r, ",\"layout\":\"%s\",\"comments\":%ld,\"awaiting\":%ld", RV.layout ? "pane" : "inplace", RV.comments, awaiting);
     sb_printf(r, ",\"notes\":%zu,\"accepted\":%ld,\"rejected\":%ld,\"pending\":%ld,\"islands\":[", RV.nann, a, rj, p);
     for (size_t g = 0; g < RV.nisl; g++) {
         const island *is = &RV.isl[g];
@@ -804,6 +915,16 @@ static void review_status_json(sb_t *r) {
         sb_printf(r, "{\"n\":%zu,\"r1\":%ld,\"r2\":%ld,\"decision\":\"%s\",\"custom\":%s,\"old\":", g + 1, is->r1, is->r2, decision_name(RV.decision[g]), RV.custom[g] ? "true" : "false");
         json_put_string(r, is->old_text, strlen(is->old_text));
         const char *nt = RV.custom[g] ? RV.custom[g] : is->new_text; sb_puts(r, ",\"new\":"); json_put_string(r, nt, strlen(nt));
+        const edit_item *e0 = &RV.edits[is->idx[0]];
+        sb_puts(r, ",\"id\":"); if (e0->id) json_put_string(r, e0->id, strlen(e0->id)); else sb_puts(r, "null");
+        sb_puts(r, ",\"category\":"); if (e0->category) json_put_string(r, e0->category, strlen(e0->category)); else sb_puts(r, "null");
+        sb_puts(r, ",\"source\":"); if (e0->source) json_put_string(r, e0->source, strlen(e0->source)); else sb_puts(r, "null");
+        sb_printf(r, ",\"awaiting\":%s,\"thread\":[", RV.thr[g].n && RV.thr[g].m[RV.thr[g].n - 1].from == 0 ? "true" : "false");
+        for (size_t q = 0; q < RV.thr[g].n; q++) {
+            const rv_msg *mm = &RV.thr[g].m[q];
+            sb_printf(r, "%s{\"from\":\"%s\",\"t\":%ld,\"text\":", q ? "," : "", mm->from ? "assistant" : "author", (long)mm->t); json_put_string(r, mm->text, strlen(mm->text)); sb_putc(r, '}');
+        }
+        sb_putc(r, ']');
         sb_puts(r, ",\"edits\":[");
         for (size_t k = 0; k < is->nidx; k++) {
             const edit_item *e = &RV.edits[is->idx[k]];
@@ -839,8 +960,8 @@ static int git_ok(const char *cmd, sb_t *out) {
     return ok;
 }
 static int git_file_is_clean(void) {                              /* in a repository, tracked, and no uncommitted changes */
-    return git_ok("git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git ls-files --error-unmatch -- \"$WINLESS_FILE\" >/dev/null 2>&1 "
-                  "&& test -z \"$(git status --porcelain -- \"$WINLESS_FILE\")\"", NULL);
+    return git_ok("git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git ls-files --error-unmatch -- \"$WINMORE_FILE\" >/dev/null 2>&1 "
+                  "&& test -z \"$(git status --porcelain -- \"$WINMORE_FILE\")\"", NULL);
 }
 
 static void review_finish(sb_t *r) {
@@ -890,16 +1011,17 @@ static void review_finish(sb_t *r) {
             if (!clean) snprintf(note, sizeof note, "written; not committed (not a git file, or it had uncommitted changes)");
             else {
                 const char *slash = strrchr(H.path, '/'); char msg[300];
-                snprintf(msg, sizeof msg, "winless: revision of %s (%ld of %zu changes accepted)", slash ? slash + 1 : H.path, acc, RV.nisl);
-                setenv("WINLESS_MSG", msg, 1);
-                int ok = git_ok("git add -- \"$WINLESS_FILE\" && git commit -q -m \"$WINLESS_MSG\" -- \"$WINLESS_FILE\"", NULL);
-                unsetenv("WINLESS_MSG");
+                snprintf(msg, sizeof msg, "winmore: revision of %s (%ld of %zu changes accepted)", slash ? slash + 1 : H.path, acc, RV.nisl);
+                setenv("WINMORE_MSG", msg, 1);
+                int ok = git_ok("git add -- \"$WINMORE_FILE\" && git commit -q -m \"$WINMORE_MSG\" -- \"$WINMORE_FILE\"", NULL);
+                unsetenv("WINMORE_MSG");
                 if (!ok) snprintf(note, sizeof note, "written; the git commit failed");
                 else { sb_t h; sb_init(&h); git_ok("git rev-parse --short HEAD", &h); while (h.len && (h.s[h.len - 1] == '\n' || h.s[h.len - 1] == ' ')) h.s[--h.len] = 0; snprintf(commit, sizeof commit, "%s", h.s); sb_free(&h); snprintf(note, sizeof note, "written and committed"); }
             }
         }
     }
-    store_add_review(H.path, RV.backend, getenv("WINLESS_MODEL"), RV.scope, done_ids.s, acc, rej, pend, written, commit[0] ? commit : NULL, note);
+    store_add_review(H.path, RV.backend, getenv("WINMORE_MODEL"), RV.scope, done_ids.s, acc, rej, pend, written, commit[0] ? commit : NULL, note);
+    rv_save(1);                                                   /* the record of what was decided stays beside the proposals */
     sb_printf(r, "{\"ok\":true,\"accepted\":%ld,\"rejected\":%ld,\"pending\":%ld,\"changed\":%s,\"written\":%s,\"commit\":", acc, rej, pend, changed ? "true" : "false", written ? "true" : "false");
     if (commit[0]) json_put_string(r, commit, strlen(commit)); else sb_puts(r, "null");
     sb_puts(r, ",\"note\":"); json_put_string(r, note, strlen(note)); sb_putc(r, '}');
@@ -916,15 +1038,42 @@ static void review_command(const jv *v, sb_t *r) {
     if (!strcmp(act, "cancel")) { job_kill(); rv_clear(); tell_pages_review(); put_result(r, NULL); return; }
     if (RV.state != RV_READY) { put_result(r, RV.state == RV_RUNNING ? "the model is still working" : "there is no review"); return; }
     if (!strcmp(act, "finish")) { review_finish(r); return; }
-    if (!strcmp(act, "accept-all") || !strcmp(act, "reject-all")) { for (size_t g = 0; g < RV.nisl; g++) RV.decision[g] = act[0] == 'a' ? 1 : 2; tell_pages_review(); put_result(r, NULL); return; }
+    if (!strcmp(act, "accept-all") || !strcmp(act, "reject-all")) { for (size_t g = 0; g < RV.nisl; g++) RV.decision[g] = act[0] == 'a' ? 1 : 2; rv_save(0); tell_pages_review(); put_result(r, NULL); return; }
     if (n < 1 || (size_t)n > RV.nisl) { put_result(r, "no such change"); return; }
     size_t g = (size_t)n - 1;
     if (!strcmp(act, "accept")) RV.decision[g] = 1;
-    else if (!strcmp(act, "reject")) RV.decision[g] = 2;
+    else if (!strcmp(act, "reject") || !strcmp(act, "drop")) RV.decision[g] = 2;
+    else if (!strcmp(act, "undecide")) RV.decision[g] = 0;
+    else if (!strcmp(act, "comment") || !strcmp(act, "reply")) {   /* a line of the discussion about this change */
+        int from = act[0] == 'r';
+        const char *say = json_gets(v, "text", NULL), *rep = json_gets(v, "replace", NULL), *why = json_gets(v, "why", NULL);
+        if (!from && (!say || !*say)) { put_result(r, "no comment given"); return; }
+        if (from && !say && !rep && !why) { put_result(r, "a reply needs text, a replacement or a reason"); return; }
+        if (rep || why) {                                         /* the assistant changes its proposal: the author decides again */
+            size_t k = (size_t)json_getnum(v, "edit", 1);
+            if (k < 1 || k > RV.isl[g].nidx) { put_result(r, "no such edit in this change"); return; }
+            if (RV.isl[g].nidx > 1 && !json_get(v, "edit")) { put_result(r, "this change holds several edits: say which with edit K"); return; }
+            edit_item *e = &RV.edits[RV.isl[g].idx[k - 1]];
+            if (rep) { free(e->replace); e->replace = xstrdup(rep); }
+            if (why) { free(e->why); e->why = xstrdup(why); }
+            if (rep) {
+                island *ni; size_t nn = edits_islands(RV.base, RV.baselen, RV.edits, RV.nedits, &ni);
+                if (nn != RV.nisl) { islands_free(ni, nn); put_result(r, "that replacement would change how the edits group; propose it again as a new list"); return; }
+                islands_free(RV.isl, RV.nisl); RV.isl = ni;
+                free(RV.custom[g]); RV.custom[g] = NULL; RV.decision[g] = 0;
+            }
+        }
+        if (say && *say) {
+            rv_thread *t = &RV.thr[g]; t->m = xrealloc(t->m, (t->n + 1) * sizeof *t->m);
+            t->m[t->n].from = from; t->m[t->n].t = time(NULL); t->m[t->n].text = xstrdup(say); t->n++;
+            if (!from) RV.comments++;
+        }
+    }
     else if (!strcmp(act, "edit")) {                              /* the author's own wording for this change */
         const char *t = json_gets(v, "text", NULL); if (!t) { put_result(r, "no text given"); return; }
         free(RV.custom[g]); RV.custom[g] = xstrdup(t);
     } else { put_result(r, "unknown review action"); return; }
+    rv_save(0);
     tell_pages_review();
     put_result(r, NULL);
 }
@@ -962,7 +1111,7 @@ static void source_hook(const jv *v, sb_t *r) {
 }
 
 /* The page asks to run the window's hook: Enter on an entry of a list opens it in this same window.  The command line was fixed by whoever ran
- * `winless open --hook CMD`; the page supplies only the argument that replaces {}, and that is limited to letters, digits and _ . : - so nothing
+ * `winmore open --hook CMD`; the page supplies only the argument that replaces {}, and that is limited to letters, digits and _ . : - so nothing
  * can be injected.  The command's output comes back as {"ok":true,"text":...}; the page shows it and `q` returns to the list. */
 static void hook_command(const jv *v, sb_t *r) {
     if (H.src) { source_hook(v, r); return; }
@@ -974,10 +1123,10 @@ static void hook_command(const jv *v, sb_t *r) {
     sb_t cmd; sb_init(&cmd);
     for (const char *p = H.hook; *p; p++) { if (p[0] == '{' && p[1] == '}') { sb_puts(&cmd, arg); p++; } else sb_putc(&cmd, *p); }
     sb_t out, er; sb_init(&out); sb_init(&er); int status = 0;
-    const char *txt = json_gets(v, "text", NULL);              /* free text: only in $WINLESS_TEXT, never in the command line */
-    if (txt && strlen(txt) < 1024) setenv("WINLESS_TEXT", txt, 1); else unsetenv("WINLESS_TEXT");
+    const char *txt = json_gets(v, "text", NULL);              /* free text: only in $WINMORE_TEXT, never in the command line */
+    if (txt && strlen(txt) < 1024) setenv("WINMORE_TEXT", txt, 1); else unsetenv("WINMORE_TEXT");
     const char *err = run_filter(cmd.s, NULL, "", 0, 60, &out, &er, &status);
-    unsetenv("WINLESS_TEXT");
+    unsetenv("WINMORE_TEXT");
     sb_free(&cmd);
     if (!err && status != 0) {
         while (er.len && (er.s[er.len - 1] == '\n' || er.s[er.len - 1] == '\r')) er.s[--er.len] = 0;
@@ -992,7 +1141,7 @@ static void hook_command(const jv *v, sb_t *r) {
     sb_free(&out); sb_free(&er);
 }
 
-/* ---- the question form (`winless ask`): radio buttons, checkboxes, text, scales, notes ---- */
+/* ---- the question form (`winmore ask`): radio buttons, checkboxes, text, scales, notes ---- */
 static const char *form_validate(const jv *f) {
     static char msg[160];
     if (!f || f->t != J_OBJ) return "the form must be a JSON object";
@@ -1002,9 +1151,10 @@ static const char *form_validate(const jv *f) {
         const jv *q = qs->items[i];
         if (q->t != J_OBJ) { snprintf(msg, sizeof msg, "question %zu is not an object", i + 1); return msg; }
         const char *type = json_gets(q, "type", NULL), *id = json_gets(q, "id", NULL);
-        if (!type || (strcmp(type, "radio") && strcmp(type, "checkbox") && strcmp(type, "text") && strcmp(type, "scale") && strcmp(type, "note"))) {
-            snprintf(msg, sizeof msg, "question %zu: type must be radio, checkbox, text, scale or note", i + 1); return msg;
+        if (!type || (strcmp(type, "radio") && strcmp(type, "checkbox") && strcmp(type, "text") && strcmp(type, "scale") && strcmp(type, "note") && strcmp(type, "image"))) {
+            snprintf(msg, sizeof msg, "question %zu: type must be radio, checkbox, text, scale, note or image", i + 1); return msg;
         }
+        if (!strcmp(type, "image")) { const char *src = json_gets(q, "src", NULL); if (!src || (strncmp(src, "data:image/", 11) && strncmp(src, "http://", 7) && strncmp(src, "https://", 8))) { snprintf(msg, sizeof msg, "question %zu: an image needs a \"src\" (a data:image/ URI or an http(s) address)", i + 1); return msg; } continue; }
         if (!strcmp(type, "note")) { if (!json_gets(q, "text", NULL) && !json_gets(q, "prompt", NULL)) { snprintf(msg, sizeof msg, "question %zu: a note needs text", i + 1); return msg; } continue; }
         if (!id || !*id) { snprintf(msg, sizeof msg, "question %zu: needs an \"id\"", i + 1); return msg; }
         for (size_t j = 0; j < i; j++) { const char *o = json_gets(qs->items[j], "id", NULL); if (o && !strcmp(o, id)) { snprintf(msg, sizeof msg, "question %zu: the id \"%.40s\" is used twice", i + 1, id); return msg; } }
@@ -1026,8 +1176,8 @@ static void iso_now(char *buf, size_t n) {
     strftime(buf, n, "%Y-%m-%dT%H:%M:%S.000Z", &tm);
 }
 
-/* When a form ends (submitted, cancelled, or its window closed) the questions and the answers are kept: always in forms.jsonl in winless's data directory, and
- * through a recorder: $WINLESS_FORM_RECORDER if set, else `chronicle record-form` if chronicle is installed (it files them as a thread of the platform winless in the
+/* When a form ends (submitted, cancelled, or its window closed) the questions and the answers are kept: always in forms.jsonl in winmore's data directory, and
+ * through a recorder: $WINMORE_FORM_RECORDER if set, else `chronicle record-form` if chronicle is installed (it files them as a thread of the platform winmore in the
  * conversation archive, found by index, view and search, and carried by sync).  Best effort: a failure is reported in the answers ("record") but changes nothing. */
 static void form_record(const char *state) {
     if (!H.form || H.form_logged) return;
@@ -1043,12 +1193,12 @@ static void form_record(const char *state) {
     sb_puts(&j, ",\"context\":"); sb_puts(&j, H.formctx ? H.formctx : "{}");
     sb_puts(&j, "}");
     sb_t msg; sb_init(&msg);
-    char dir[512]; winless_data_dir(dir, sizeof dir);
+    char dir[512]; winmore_data_dir(dir, sizeof dir);
     char file[600]; snprintf(file, sizeof file, "%s/forms.jsonl", dir);
     FILE *fp = fopen(file, "a");
     if (fp) { fwrite(j.s, 1, j.len, fp); fputc('\n', fp); fclose(fp); sb_printf(&msg, "kept in %s", file); }
     else sb_puts(&msg, "could not write forms.jsonl");
-    const char *rec = getenv("WINLESS_FORM_RECORDER");
+    const char *rec = getenv("WINMORE_FORM_RECORDER");
     const char *cmd = (rec && *rec) ? rec : "command -v chronicle >/dev/null 2>&1 && chronicle record-form";
     sb_t out, er; sb_init(&out); sb_init(&er); int st = 0;
     const char *err = run_filter(cmd, NULL, j.s, j.len, 30, &out, &er, &st);
@@ -1090,6 +1240,8 @@ static void edit_command(const char *cmd, const jv *v, sb_t *r) {
         put_result(r, apply_edit((long)json_getnum(v, "r1", 0), (long)json_getnum(v, "c1", 0), (long)json_getnum(v, "r2", 0), (long)json_getnum(v, "c2", 0), tx, tl));
     } else if (!strcmp(cmd, "revise")) {
         revise_command(v, r);
+    } else if (!strcmp(cmd, "propose")) {
+        propose_command(v, r);
     } else if (!strcmp(cmd, "review")) {
         review_command(v, r);
     } else if (!strcmp(cmd, "backend")) {
@@ -1108,6 +1260,19 @@ static void edit_command(const char *cmd, const jv *v, sb_t *r) {
         const char *e = store_list_json(&an, json_getbool(v, "all", 0) ? NULL : H.path, json_getbool(v, "deleted", 0));
         if (e) put_result(r, e); else { sb_puts(r, "{\"ok\":true,\"items\":"); sb_put(r, an.s, an.len); sb_putc(r, '}'); }
         sb_free(&an);
+    } else if (!strcmp(cmd, "journal")) {                /* the journal of the notes: the last entries, or --verify: replay it to the end and compare with the live state */
+        sb_t a, b, out; sb_init(&a); sb_init(&b); sb_init(&out);
+        if (json_getbool(v, "verify", 0)) {
+            long head = 0; const char *e = store_journal_head(&head);
+            if (!e) e = store_state_dump(head, &a);
+            if (!e) e = store_state_dump(-1, &b);
+            if (e) put_result(r, e);
+            else sb_printf(r, "{\"ok\":true,\"head\":%ld,\"match\":%s}", head, a.len == b.len && !memcmp(a.s, b.s, a.len) ? "true" : "false");
+        } else {
+            const char *e = store_journal_json(&out, (long)json_getnum(v, "limit", 0));
+            if (e) put_result(r, e); else { sb_puts(r, "{\"ok\":true,\"items\":"); sb_put(r, out.s, out.len); sb_putc(r, '}'); }
+        }
+        sb_free(&a); sb_free(&b); sb_free(&out);
     } else if (!strcmp(cmd, "unannotate")) {
         const char *e = store_set_deleted((long)json_getnum(v, "id", 0), !json_getbool(v, "restore", 0));
         if (!e) { const char *m = "{\"cmd\":\"reload\"}"; broadcast(m, strlen(m)); }
@@ -1165,13 +1330,14 @@ static void h_cmd(conn *c, const char *body, size_t blen) {
         sb_t res; sb_init(&res);
         sb_puts(&res, "{\"ok\":false,\"error\":");
         sb_t msg; sb_init(&msg);
-        sb_printf(&msg, "unsaved changes in %s (write them with :w or `winless write`, or add --force to discard them)", H.name);
+        sb_printf(&msg, "unsaved changes in %s (write them with :w or `winmore write`, or add --force to discard them)", H.name);
         json_put_string(&res, msg.s, msg.len); sb_free(&msg);
         sb_putc(&res, '}'); json_free(v); respond_json(c, &res); return;
     }
     if (!strcmp(cmd, "edit") || !strcmp(cmd, "undo") || !strcmp(cmd, "redo") || !strcmp(cmd, "write") || !strcmp(cmd, "history") || !strcmp(cmd, "revert")
-        || !strcmp(cmd, "revise") || !strcmp(cmd, "review") || !strcmp(cmd, "backend") || !strcmp(cmd, "hook")
-        || !strcmp(cmd, "filter") || !strcmp(cmd, "annotate") || !strcmp(cmd, "annotations") || !strcmp(cmd, "unannotate")) {
+        || !strcmp(cmd, "revise") || !strcmp(cmd, "propose") || !strcmp(cmd, "review") || !strcmp(cmd, "backend") || !strcmp(cmd, "hook")
+        || !strcmp(cmd, "filter") || !strcmp(cmd, "annotate") || !strcmp(cmd, "annotations") || !strcmp(cmd, "unannotate") || !strcmp(cmd, "journal")) {
+        store_set_actor(json_gets(v, "by", NULL));
         sb_t res; sb_init(&res); edit_command(cmd, v, &res); json_free(v); respond_json(c, &res); return;
     }
     if (!strcmp(cmd, "form")) { sb_t res; sb_init(&res); form_command(v, &res); json_free(v); respond_json(c, &res); return; }
@@ -1302,7 +1468,7 @@ static void try_request(conn *c) {
     for (char *p = line_end + 2; p < hdr_end + 2;) {
         char *e = strstr(p, "\r\n"); if (!e) break;
         if (!strncasecmp(p, "content-length:", 15)) { unsigned long long v = strtoull(p + 15, NULL, 10); if (v > MAX_BODY) { respond_err(c, 400, "body too large"); return; } clen = (size_t)v; }
-        else if (!strncasecmp(p, "x-winless-token:", 16)) {
+        else if (!strncasecmp(p, "x-winmore-token:", 16)) {
             const char *val = p + 16; while (val < e && *val == ' ') val++;
             if (token_matches(val, (size_t)(e - val))) authed = 1;
         } else if (!strncasecmp(p, "cookie:", 7)) {
@@ -1345,8 +1511,8 @@ static int make_listener(int port) {
     return s;
 }
 
-/* Every server records its port in ~/.cache/winless/ports/PORT (its pid inside), so `winless windows` can find them all. */
-static void registry_file(int port, char *buf, size_t n) { winless_port_file(port, buf, n, 1); }
+/* Every server records its port in ~/.cache/winmore/ports/PORT (its pid inside), so `winmore windows` can find them all. */
+static void registry_file(int port, char *buf, size_t n) { winmore_port_file(port, buf, n, 1); }
 static void registry_add(int port) {                              /* line 1: the pid; line 2: the secret (so the file is private to the user) */
     char f[1300]; registry_file(port, f, sizeof f);
     unlink(f);
@@ -1361,10 +1527,10 @@ int server_run(int port, double idle_secs) {
     sa.sa_handler = on_term; sigaction(SIGTERM, &sa, NULL); sigaction(SIGINT, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
     hub_init();
-    if (!token_make(g_token, sizeof g_token)) { fprintf(stderr, "winless: cannot make a secret (/dev/urandom)\n"); return 1; }
+    if (!token_make(g_token, sizeof g_token)) { fprintf(stderr, "winmore: cannot make a secret (/dev/urandom)\n"); return 1; }
     int ls = make_listener(port);
-    if (ls < 0) { fprintf(stderr, "winless: cannot listen on 127.0.0.1:%d: %s\n", port, strerror(errno)); return 1; }
-    printf("winless %s serving on http://127.0.0.1:%d/\n", PACKAGE_VERSION, port); fflush(stdout);
+    if (ls < 0) { fprintf(stderr, "winmore: cannot listen on 127.0.0.1:%d: %s\n", port, strerror(errno)); return 1; }
+    printf("winmore %s serving on http://127.0.0.1:%d/\n", PACKAGE_VERSION, port); fflush(stdout);
     registry_add(port);
     g_idle_secs = idle_secs; g_listen_port = port;
     double last_busy = now_monotonic();                             /* for idle_secs: the last time a window was connected or edits were unsaved */

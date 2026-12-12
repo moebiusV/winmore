@@ -7,7 +7,7 @@
  * Edits that share a line are grouped into one island (the unit the author accepts or rejects).
  */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
+#include "winmore.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +15,7 @@
 static char g_perr[200];
 
 void edits_free(edit_item *e, size_t n) {
-    for (size_t i = 0; i < n; i++) { free(e[i].find); free(e[i].replace); free(e[i].why); free(e[i].problem); }
+    for (size_t i = 0; i < n; i++) { free(e[i].find); free(e[i].replace); free(e[i].why); free(e[i].problem); free(e[i].id); free(e[i].category); free(e[i].source); }
     free(e);
 }
 
@@ -50,6 +50,10 @@ const char *edits_parse(const char *reply, size_t len, edit_item **out, size_t *
             }
         e[k].also = json_getbool(it, "also", 0);
         e[k].find = xstrndup(find, fl); e[k].replace = xstrndup(rep, rl); e[k].why = xstrdup(why ? why : "");
+        { const char *s;
+          s = json_gets(it, "id", NULL); if (s) e[k].id = xstrdup(s);
+          s = json_gets(it, "category", NULL); if (s) e[k].category = xstrdup(s);
+          s = json_gets(it, "source", NULL); if (s) e[k].source = xstrdup(s); }
         k++;
     }
     json_free(root);

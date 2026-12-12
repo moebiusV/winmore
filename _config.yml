@@ -1,5 +1,5 @@
-# GitHub Pages (https://moebiusv.github.io/winless/): README.md is the front page.
-title: winless
+# GitHub Pages (https://moebiusv.github.io/winmore/): README.md is the front page.
+title: winmore
 description: A "less" in its own window, drivable from the shell, and usable over ssh
 theme: jekyll-theme-minimal
 exclude:

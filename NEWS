@@ -1,6 +1,25 @@
 winless NEWS -- history of user-visible changes
 
 * Unreleased
+  The six modes (MODES.md): the bar names NORMAL, INSERT, VISUAL, ANNOTATE, FORM or REVIEW and always ends with `F1 help`.  REVIEW has a pane layout for `winmore propose`: the text
+  is left as it is, each proposed change underlined in blue, a bottom pane (a quarter of the window) shows the replacement, why, source and the discussion; n N next undecided,
+  ]c [c any change, Enter/y accept, d drop, Space comment, c own wording, u undecide, t filter, o switch pane, :w finish, :review cancel|off|on, :accept all [category].
+  The model's review uses the same keys (Esc no longer cancels it, q no longer rejects, Y is gone: `:review cancel`, `d`, `:accept all`).  In visual mode `a` adds a note
+  (Enter saves, Shift-Enter new line; the word `keep` alone is a keep mark).  Forms: j k n N scroll between questions, Tab/l/i enter one, Enter or Esc leave it, Enter at the
+  scroll level submits.
+  The notes database keeps a journal: every insert, update and delete of the notes and the reviews is written by triggers inside the database (time, who,
+  table, key, the row before and after), the journal cannot be edited or deleted from, and the notes can be rebuilt as they were after any entry.  A note records
+  the text it was made against (`base`; the text itself is kept once in the database), so a note can be shown on its own revision.  `winmore journal [--limit N]
+  [--verify]` lists the entries, or replays the whole journal and compares it with the notes as they are.  An older database is taken over, its rows entered as 'import'.
+  Renamed from winless to winmore (the program, its repository, its man page, WINMORE_* environment variables and ~/.local/share/winmore).  The data directory of the old name
+  (annotations, history, forms) is moved to the new name the first time the new program runs.  `winmore propose FILE.json` opens a program's own list of edits as a review with a
+  discussion per change; `review comment|reply|drop|undecide|wait`; decisions are kept in FILE.state.json.
+  Question forms: an `image` item ("src" a data:image URI or an http(s) address, optional "caption" and "alt") shows a picture
+  above the questions that is not a question itself, for a scan or a framed word to be looked at before answering; it spreads
+  to nearly the width of the window.  See QUESTION FORMS in winless(1).
+  A winless copied to another machine or prefix finds viewer.html (beside the binary, ../share/winless, or the user's data directory) instead of opening a
+  window that shows "cannot read viewer.html"; with no page, `winless ask` and `open` say where they looked and open nothing.  sshw passes over a host winless
+  that cannot find its page (`--features` now lists `viewer`) and removes the session's bell socket on the host when the session ends.
   Question forms: `winless ask FORM.json [--wait]` opens a form of radio buttons, checkboxes, free text, scales and notes (each question may have a comment box and
   may be required); the server keeps the answers as they are filled in, `winless answers [--wait]` prints them as JSON, and `ask --wait` returns them when the
   form is submitted (exit 0) or cancelled (3).  Keys: j k, 1-9, Space, i, s, q q.  See QUESTION FORMS in winless(1) and examples/questionnaire.json.

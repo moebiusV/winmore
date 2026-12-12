@@ -1,7 +1,7 @@
-/* client.c -- the winless command line: talks to the server, starts it on demand, opens the window.
+/* client.c -- the winmore command line: talks to the server, starts it on demand, opens the window.
  * Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
 #define _POSIX_C_SOURCE 200809L
-#include "winless.h"
+#include "winmore.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -33,8 +33,8 @@ static int http_do(int port, const char *method, const char *path, const char *b
     a.sin_family = AF_INET; a.sin_port = htons((uint16_t)port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (connect(s, (struct sockaddr *)&a, sizeof a) < 0) { close(s); return 0; }
     sb_t req; sb_init(&req);
-    char tok[96] = ""; winless_port_token(port, tok, sizeof tok);        /* the server's secret, from the registry file only this user can read */
-    sb_printf(&req, "%s %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\nX-Winless-Token: %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n",
+    char tok[96] = ""; winmore_port_token(port, tok, sizeof tok);        /* the server's secret, from the registry file only this user can read */
+    sb_printf(&req, "%s %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\nX-Winmore-Token: %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n",
               method, path, port, tok, blen);
     if (blen) sb_put(&req, body, blen);
     size_t off = 0;
@@ -94,7 +94,7 @@ static int spawn_detached(char *const argv[], int use_path, const char *logfile)
 static void ensure_server(int port, double idle_secs) {
     if (server_alive(port)) return;
     char dir[1024], log[1100];
-    winless_cache_dir(dir, sizeof dir);
+    winmore_cache_dir(dir, sizeof dir);
     snprintf(log, sizeof log, "%s/server.log", dir);
     char pbuf[16]; snprintf(pbuf, sizeof pbuf, "%d", port);
     char ibuf[16]; snprintf(ibuf, sizeof ibuf, "%d", (int)idle_secs);
@@ -103,9 +103,9 @@ static void ensure_server(int port, double idle_secs) {
     argv[n++] = me; argv[n++] = "--port"; argv[n++] = pbuf; argv[n++] = "serve";
     if (idle_secs > 0) { argv[n++] = "--exit-when-idle"; argv[n++] = ibuf; }
     argv[n] = NULL;
-    if (!me || !spawn_detached(argv, 0, log)) { fprintf(stderr, "winless: cannot start the server\n"); exit(1); }
+    if (!me || !spawn_detached(argv, 0, log)) { fprintf(stderr, "winmore: cannot start the server\n"); exit(1); }
     for (int i = 0; i < 50; i++) { if (server_alive(port)) return; msleep(100); }
-    fprintf(stderr, "winless: the server did not start (see %s)\n", log);
+    fprintf(stderr, "winmore: the server did not start (see %s)\n", log);
     exit(1);
 }
 
@@ -114,7 +114,7 @@ static int send_cmd(int port, sb_t *json, char **resp) {
     ensure_server(port, 0);
     int code = http_do(port, "POST", "/cmd", json->s, json->len, 15.0, resp, NULL);
     sb_free(json);
-    if (code != 200) { fprintf(stderr, "winless: the server did not accept the command (HTTP %d)\n", code); return 1; }
+    if (code != 200) { fprintf(stderr, "winmore: the server did not accept the command (HTTP %d)\n", code); return 1; }
     return 0;
 }
 
@@ -137,17 +137,17 @@ static const char *BROWSERS[] = {
 };
 
 static const char *find_browser(void) {
-    const char *env = getenv("WINLESS_BROWSER");
+    const char *env = getenv("WINMORE_BROWSER");
     if (env && *env) return env;
     for (int i = 0; BROWSERS[i]; i++) if (access(BROWSERS[i], X_OK) == 0) return BROWSERS[i];
     return NULL;
 }
 
 /* Edge/Chrome hand a new window to an already-running browser process and then ignore flags such as --start-fullscreen.
- * A dedicated profile directory forces a separate process that honours them (and keeps winless out of the user's own
- * browser profile).  The directory is %LOCALAPPDATA%\\winless\\profile; $WINLESS_PROFILE overrides it (empty = none). */
+ * A dedicated profile directory forces a separate process that honours them (and keeps winmore out of the user's own
+ * browser profile).  The directory is %LOCALAPPDATA%\\winmore\\profile; $WINMORE_PROFILE overrides it (empty = none). */
 static char *windows_profile_dir(void) {
-    const char *env = getenv("WINLESS_PROFILE");
+    const char *env = getenv("WINMORE_PROFILE");
     if (env) return *env ? xstrdup(env) : NULL;
     FILE *p = popen("cd /mnt/c 2>/dev/null && cmd.exe /c \"echo %LOCALAPPDATA%\" 2>/dev/null", "r");
     if (!p) return NULL;
@@ -159,7 +159,7 @@ static char *windows_profile_dir(void) {
     while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
     if (n < 3 || line[1] != ':') return NULL;                       /* not a Windows path (the variable was not expanded) */
     sb_t b; sb_init(&b);
-    sb_puts(&b, line); sb_puts(&b, "\\winless\\profile");
+    sb_puts(&b, line); sb_puts(&b, "\\winmore\\profile");
     return sb_detach(&b, NULL);
 }
 
@@ -195,7 +195,7 @@ int open_url_window(const char *url, int windowed) {              /* a chromeles
 
 static int open_window(int port, int windowed) {
     char url[200], tok[96] = "";
-    winless_port_token(port, tok, sizeof tok);
+    winmore_port_token(port, tok, sizeof tok);
     snprintf(url, sizeof url, "http://localhost:%d/?t=%s", port, tok);      /* the first visit trades the secret for a cookie */
     return open_url_window(url, windowed);
 }
@@ -210,54 +210,64 @@ static long status_num(int port, const char *key) {          /* a top-level numb
     return v;
 }
 
-/* Inside `winless ssh`: this machine has no screen, so ask the desktop (through the ssh session's bell) to forward this server's port and open the window. */
+/* Inside `winmore ssh`: this machine has no screen, so ask the desktop (through the ssh session's bell) to forward this server's port and open the window. */
 static int ring_bell(int port, int windowed) {
-    char tok[96] = ""; winless_port_token(port, tok, sizeof tok);
+    char tok[96] = ""; winmore_port_token(port, tok, sizeof tok);
     sb_t b; sb_init(&b); sb_printf(&b, "{\"cmd\":\"window\",\"port\":%d,\"windowed\":%s,\"token\":", port, windowed ? "true" : "false");
     json_put_string(&b, tok, strlen(tok)); sb_puts(&b, "}\n");
     char *rep = NULL;
     int rc = bell_call(b.s, b.len, &rep);
     sb_free(&b);
-    if (rc) { fprintf(stderr, "winless: the ssh session's window helper did not answer (did `winless ssh` end?)\n"); free(rep); return 0; }
+    if (rc) { fprintf(stderr, "winmore: the ssh session's window helper did not answer (did `winmore ssh` end?)\n"); free(rep); return 0; }
     jv *j = json_parse(rep ? rep : "", rep ? strlen(rep) : 0); free(rep);
     int ok = j && json_getbool(j, "ok", 0);
-    if (!ok) { const char *e = j ? json_gets(j, "error", NULL) : NULL; fprintf(stderr, "winless: the desktop could not open the window: %s\n", e ? e : "no answer"); }
+    if (!ok) { const char *e = j ? json_gets(j, "error", NULL) : NULL; fprintf(stderr, "winmore: the desktop could not open the window: %s\n", e ? e : "no answer"); }
     json_free(j);
     return ok;
 }
 
 static int ensure_window(int port, int windowed) {
     if (status_num(port, "clients") > 0) return 1;
-    if (bell_available()) { if (!ring_bell(port, windowed)) return 0; }
+    {
+        char tried[2048];
+        if (!viewer_html_find(tried, sizeof tried)) {          /* a window would only show an error page */
+            fprintf(stderr, "winmore: cannot find viewer.html (looked in: %s); set WINMORE_HTML\n", tried);
+            return 0;
+        }
+    }
+    int via_bell = bell_available();
+    if (via_bell) { if (!ring_bell(port, windowed)) return 0; }
     else if (!open_window(port, windowed)) {
-        char tok[96] = ""; winless_port_token(port, tok, sizeof tok);
-        if (getenv("SSH_CONNECTION")) fprintf(stderr, "winless: no window can be opened from this ssh session; reconnect with `winless ssh HOST`\n");
-        else fprintf(stderr, "winless: no Windows browser found; open http://localhost:%d/?t=%s yourself\n", port, tok);
+        char tok[96] = ""; winmore_port_token(port, tok, sizeof tok);
+        if (getenv("SSH_CONNECTION")) fprintf(stderr, "winmore: no window can be opened from this ssh session; reconnect with `winmore ssh HOST`\n");
+        else fprintf(stderr, "winmore: no Windows browser found; open http://localhost:%d/?t=%s yourself\n", port, tok);
         return 0;
     }
     for (int i = 0; i < 100; i++) { if (status_num(port, "clients") > 0) return 1; msleep(200); }
-    fprintf(stderr, "winless: the window did not connect (is http://localhost:%d/ reachable from Windows?)\n", port);
+    if (via_bell) fprintf(stderr, "winmore: the window did not connect (is the sshw session still up, and can the desktop's browser open http://localhost:%d/?)\n", port);
+    else fprintf(stderr, "winmore: the window did not connect (is http://localhost:%d/ reachable from Windows?)\n", port);
     return 0;
 }
 
 /* -------------------------------------------------------------------------------------------------- commands */
 static void usage(FILE *f) {
-    fputs("usage: winless [--port N] COMMAND [ARGS]\n"
+    fputs("usage: winmore [--port N] COMMAND [ARGS]\n"
           "  open [FILE|-] [--new|--here] [--force] [--name N] [--line N] [--search P] [--theme dark|light] [--font F] [--size PX]\n"
           "       [-N] [-S] [-M] [--outline|--stream] [--hook CMD|--source NAME:SPEC] [--windowed] [--no-window] [--wait]     show a file (or stdin)\n"
           "  ask [--wait] [--name T] [--theme T] [--no-window] FORM.json|-     a question form: radio buttons, checkboxes, text, scales      answers [--wait] [--timeout S]\n"
           "  goto LINE|N%|top|bottom      scroll [-p] N      search [-b] PATTERN   next  prev  clear\n"
           "  mark A[-B] [COLOR]  unmark   hl PATTERN [COLOR]  unhl   key KEY...   flash TEXT\n"
           "  config [--theme T] [--font F] [--size N] [--numbers|--no-numbers] [--wrap|--chop] [--markdown|--no-markdown]\n"
+          "  propose FILE.json    review wait|comment N TEXT|reply N [TEXT] [--replace T] [--why T]|drop N|undecide N     (my own edit list as a review)\n"
           "  status [--json] [--text]     wait [--timeout S]     window [--windowed]   close\n"
           "  history | revert [N]    (every write keeps the old file; revert puts one back)\n"
           "  annotate [--kind K] R1 C1 R2 C2 [NOTE] | --file    annotations [--all]    unannotate [--restore] ID\n"
           "  revise [--id N | --range R1 C1 R2 C2] [--wait]   review status|accept N|reject N|edit N TEXT|finish|cancel   backend claude|api\n"
           "  filter R1 C1 R2 C2 [--lines] COMMAND       (replace a range with the output of a shell command)\n"
           "  windows   (list the open windows)    stop [--all] [--force]    serve | start      --version   --help\n"
-          "  ssh [SSH-OPTIONS] HOST [COMMAND]   a shell on HOST whose `winless open` shows its window on this desktop\n"
+          "  ssh [SSH-OPTIONS] HOST [COMMAND]   a shell on HOST whose `winmore open` shows its window on this desktop\n"
           "Each open starts its own server and window; with several open, commands ask which (or use --port N).\n"
-          "See winless(1).\n", f);
+          "See winmore(1).\n", f);
 }
 
 static const struct { const char *name, *key; } KEYNAMES[] = {
@@ -277,7 +287,7 @@ static char *read_stdin(size_t *len) {
 
 
 /* ---- finding the running servers: each window is its own server, on a port chosen when it was opened ---- */
-static int default_port(void) { const char *e = getenv("WINLESS_DEFAULT_PORT"); int p = e && *e ? atoi(e) : 0; return p > 0 ? p : DEFAULT_PORT; }
+static int default_port(void) { const char *e = getenv("WINMORE_DEFAULT_PORT"); int p = e && *e ? atoi(e) : 0; return p > 0 ? p : DEFAULT_PORT; }
 
 int free_local_port(void) {
     int s = socket(AF_INET, SOCK_STREAM, 0); if (s < 0) return 0;
@@ -305,7 +315,7 @@ static int server_info(int port, sinfo *si) {
 static int cmp_int(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
 static int list_servers(int *ports, int max) {          /* the live servers: the registry, plus the default port (old servers keep no record) */
     int n = 0;
-    char dir[1024], pd[1100]; winless_cache_dir(dir, sizeof dir); snprintf(pd, sizeof pd, "%s/ports", dir);
+    char dir[1024], pd[1100]; winmore_cache_dir(dir, sizeof dir); snprintf(pd, sizeof pd, "%s/ports", dir);
     DIR *d = opendir(pd);
     if (d) {
         struct dirent *e;
@@ -337,15 +347,15 @@ static void print_windows(FILE *f, const int *ports, int n, int numbered) {
 static int resolve_port(void) {
     int ports[64], n = list_servers(ports, 64);
     if (n == 1) return ports[0];
-    if (n == 0) { fprintf(stderr, "winless: no window is open (start one with `winless open FILE`)\n"); return 0; }
+    if (n == 0) { fprintf(stderr, "winmore: no window is open (start one with `winmore open FILE`)\n"); return 0; }
     if (isatty(0) && isatty(2)) {
         fprintf(stderr, "Several windows are open:\n"); print_windows(stderr, ports, n, 1);
         fprintf(stderr, "Which one? [1-%d] ", n);
         char line[64]; if (!fgets(line, sizeof line, stdin)) return -1;
         int k = atoi(line); if (k >= 1 && k <= n) return ports[k - 1];
-        fprintf(stderr, "winless: no such window\n"); return -1;
+        fprintf(stderr, "winmore: no such window\n"); return -1;
     }
-    fprintf(stderr, "winless: %d windows are open; choose one with --port N:\n", n); print_windows(stderr, ports, n, 0);
+    fprintf(stderr, "winmore: %d windows are open; choose one with --port N:\n", n); print_windows(stderr, ports, n, 0);
     return -1;
 }
 
@@ -376,9 +386,9 @@ static int cmd_open(int port, int explicit, int argc, char **argv) {
         else if (!strcmp(a, "--windowed")) windowed = 1;
         else if (!strcmp(a, "-") && !file) file = a;
         else if (a[0] != '-' && !file) file = a;
-        else { fprintf(stderr, "winless open: unknown argument %s\n", a); return 2; }
+        else { fprintf(stderr, "winmore open: unknown argument %s\n", a); return 2; }
     }
-    if (source && hook) { fprintf(stderr, "winless open: use --source or --hook, not both\n"); return 2; }
+    if (source && hook) { fprintf(stderr, "winmore open: use --source or --hook, not both\n"); return 2; }
     /* Opening must never disturb a window that is already open: unless told otherwise, every open starts its own server,
      * on a port chosen now, and that server serves only this window.  --here replaces the text of the one existing window. */
     int fresh = 0;
@@ -393,24 +403,24 @@ static int cmd_open(int port, int explicit, int argc, char **argv) {
                     if (server_info(ports[i], &si)) {
                         int same = si.path && !strcmp(si.path, rp0);
                         sinfo_free(&si);
-                        if (same) { printf("already open on port %d (see `winless windows`); use --new for another window\n", ports[i]); free(rp0); return 0; }
+                        if (same) { printf("already open on port %d (see `winmore windows`); use --new for another window\n", ports[i]); free(rp0); return 0; }
                     }
                 }
             }
             free(rp0);
             port = free_local_port();
-            if (!port) { fprintf(stderr, "winless open: cannot find a free port\n"); return 1; }
+            if (!port) { fprintf(stderr, "winmore open: cannot find a free port\n"); return 1; }
             fresh = 1;
         }
     }
     ensure_server(port, fresh && !nowin ? 60.0 : 0);              /* a server made for a window quits once the window is gone and nothing is unsaved */
     char *data; size_t dlen;
     if (!file || !strcmp(file, "-")) {
-        if (!file && isatty(0)) { fprintf(stderr, "winless open: give a FILE, or pipe text in\n"); return 2; }
+        if (!file && isatty(0)) { fprintf(stderr, "winmore open: give a FILE, or pipe text in\n"); return 2; }
         data = read_stdin(&dlen); if (!name) name = "(stdin)";
     } else {
         data = read_file(file, &dlen);
-        if (!data) { fprintf(stderr, "winless open: cannot read %s: %s\n", file, strerror(errno)); return 1; }
+        if (!data) { fprintf(stderr, "winmore open: cannot read %s: %s\n", file, strerror(errno)); return 1; }
         if (!name) { const char *sl = strrchr(file, '/'); name = sl ? sl + 1 : file; }
     }
     long since = status_num(port, "seq");
@@ -438,7 +448,7 @@ static int cmd_open(int port, int explicit, int argc, char **argv) {
     char *lresp = NULL;
     if (send_cmd(port, &b, &lresp)) return 1;
     { jv *lj = json_parse(lresp ? lresp : "", lresp ? strlen(lresp) : 0); free(lresp);
-      if (lj && !json_getbool(lj, "ok", 1)) { const char *e = json_gets(lj, "error", NULL); fprintf(stderr, "winless open: %s\n", e ? e : "refused"); json_free(lj); return 1; }
+      if (lj && !json_getbool(lj, "ok", 1)) { const char *e = json_gets(lj, "error", NULL); fprintf(stderr, "winmore open: %s\n", e ? e : "refused"); json_free(lj); return 1; }
       json_free(lj); }
     if (!nowin) ensure_window(port, windowed);
     if (fresh) { printf("opened on port %d\n", port); fflush(stdout); }
@@ -454,8 +464,8 @@ static int cmd_open(int port, int explicit, int argc, char **argv) {
     return 0;
 }
 
-/* winless ask [--wait] [--name TITLE] [--theme T] [--new] [--no-window] FORM.json|-
- * winless answers [--wait] [--timeout N]
+/* winmore ask [--wait] [--name TITLE] [--theme T] [--new] [--no-window] FORM.json|-
+ * winmore answers [--wait] [--timeout N]
  * A form window: radio buttons, checkboxes, text boxes, scales and notes, described by a JSON file; the answers are kept by the server as you fill them in
  * and printed as JSON.  With --wait, `ask` returns when the form is submitted (exit 0) or cancelled (exit 3), or the window is closed (exit 1), printing
  * {"state":..,"answers":{..}} on stdout. */
@@ -479,7 +489,7 @@ static int print_answers(int port, int *state_out) {
     sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"answers\"}");
     char *resp = NULL; if (send_cmd(port, &b, &resp)) return 1;
     jv *j = json_parse(resp ? resp : "", resp ? strlen(resp) : 0);
-    if (!j || !json_getbool(j, "ok", 0)) { fprintf(stderr, "winless answers: %s\n", resp ? resp : "no answer"); free(resp); json_free(j); return 1; }
+    if (!j || !json_getbool(j, "ok", 0)) { fprintf(stderr, "winmore answers: %s\n", resp ? resp : "no answer"); free(resp); json_free(j); return 1; }
     const char *st = json_gets(j, "state", NULL);
     if (state_out) *state_out = !st ? 0 : !strcmp(st, "submitted") ? 2 : !strcmp(st, "cancelled") ? 3 : !strcmp(st, "open") ? 1 : !strcmp(st, "closed") ? 4 : 0;
     sb_t o; sb_init(&o); json_write(&o, j); puts(o.s); sb_free(&o); free(resp); json_free(j);
@@ -501,15 +511,15 @@ static int cmd_ask(int port, int explicit, int argc, char **argv) {
         else if (!strcmp(a, "--windowed")) windowed = 1;
         else if (!strcmp(a, "-") && !file) file = a;
         else if (a[0] != '-' && !file) file = a;
-        else { fprintf(stderr, "winless ask: unknown argument %s\n", a); return 2; }
+        else { fprintf(stderr, "winmore ask: unknown argument %s\n", a); return 2; }
     }
     (void)newwin;
-    if (!file) { fprintf(stderr, "winless ask: give a FORM.json (or - to read it from stdin)\n"); return 2; }
+    if (!file) { fprintf(stderr, "winmore ask: give a FORM.json (or - to read it from stdin)\n"); return 2; }
     char *data; size_t dlen;
     if (!strcmp(file, "-")) data = read_stdin(&dlen);
-    else { data = read_file(file, &dlen); if (!data) { fprintf(stderr, "winless ask: cannot read %s: %s\n", file, strerror(errno)); return 1; } }
+    else { data = read_file(file, &dlen); if (!data) { fprintf(stderr, "winmore ask: cannot read %s: %s\n", file, strerror(errno)); return 1; } }
     jv *form = json_parse(data, dlen); free(data);
-    if (!form) { fprintf(stderr, "winless ask: %s is not valid JSON\n", file); return 1; }
+    if (!form) { fprintf(stderr, "winmore ask: %s is not valid JSON\n", file); return 1; }
     if (name && form->t == J_OBJ) {                      /* --name TITLE replaces the title in the file */
         jv *t = xmalloc(sizeof *t); memset(t, 0, sizeof *t); t->t = J_STR; t->str = xstrdup(name); t->slen = strlen(name);
         size_t i; for (i = 0; i < form->n; i++) if (!strcmp(form->keys[i], "title")) break;
@@ -518,7 +528,7 @@ static int cmd_ask(int port, int explicit, int argc, char **argv) {
                form->items[form->n] = t; form->keys[form->n] = xstrdup("title"); form->n++; }
     }
     int fresh = 0;
-    if (!explicit) { port = free_local_port(); if (!port) { fprintf(stderr, "winless ask: cannot find a free port\n"); json_free(form); return 1; } fresh = 1; }
+    if (!explicit) { port = free_local_port(); if (!port) { fprintf(stderr, "winmore ask: cannot find a free port\n"); json_free(form); return 1; } fresh = 1; }
     ensure_server(port, fresh && !nowin ? 60.0 : 0);
     long since = status_num(port, "seq");
     sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"form\",\"form\":");
@@ -526,7 +536,7 @@ static int cmd_ask(int port, int explicit, int argc, char **argv) {
     json_free(form);
     /* who is asking: kept with the questions and the answers */
     { char host[256] = "", cwd[1024] = ""; if (gethostname(host, sizeof host - 1)) host[0] = 0; if (!getcwd(cwd, sizeof cwd)) cwd[0] = 0;
-      const char *user = getenv("USER"), *who = getenv("WINLESS_ASKED_BY"), *sess = getenv("CLAUDE_CODE_SESSION_ID");
+      const char *user = getenv("USER"), *who = getenv("WINMORE_ASKED_BY"), *sess = getenv("CLAUDE_CODE_SESSION_ID");
       sb_puts(&b, ",\"context\":{\"host\":"); json_put_string(&b, host, strlen(host));
       sb_puts(&b, ",\"cwd\":"); json_put_string(&b, cwd, strlen(cwd));
       sb_puts(&b, ",\"user\":"); json_put_string(&b, user ? user : "", user ? strlen(user) : 0);
@@ -542,13 +552,13 @@ static int cmd_ask(int port, int explicit, int argc, char **argv) {
     char *resp = NULL, formid[40] = "";
     if (send_cmd(port, &b, &resp)) return 1;
     { jv *lj = json_parse(resp ? resp : "", resp ? strlen(resp) : 0); free(resp);
-      if (!lj || !json_getbool(lj, "ok", 0)) { const char *e = lj ? json_gets(lj, "error", NULL) : NULL; fprintf(stderr, "winless ask: %s\n", e ? e : "refused"); json_free(lj); return 1; }
+      if (!lj || !json_getbool(lj, "ok", 0)) { const char *e = lj ? json_gets(lj, "error", NULL) : NULL; fprintf(stderr, "winmore ask: %s\n", e ? e : "refused"); json_free(lj); return 1; }
       snprintf(formid, sizeof formid, "%s", json_gets(lj, "id", NULL) ? json_gets(lj, "id", NULL) : "");
       json_free(lj); }
     if (!nowin) ensure_window(port, windowed);
     if (fresh) { fprintf(wait ? stderr : stdout, "opened on port %d, form %s\n", port, formid); fflush(NULL); }
     if (!wait) return 0;
-    if (answers_wait(port, since, 86400.0) < 0) { fprintf(stderr, "winless ask: no answer from the form\n"); return 1; }
+    if (answers_wait(port, since, 86400.0) < 0) { fprintf(stderr, "winmore ask: no answer from the form\n"); return 1; }
     int st = 0;
     if (print_answers(port, &st)) return 1;
     return st == 2 ? 0 : st == 3 ? 3 : 1;
@@ -559,7 +569,7 @@ static int cmd_answers(int port, int argc, char **argv) {
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--wait")) wait = 1;
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc) timeout = atof(argv[++i]);
-        else { fprintf(stderr, "winless answers: unknown argument %s\n", argv[i]); return 2; }
+        else { fprintf(stderr, "winmore answers: unknown argument %s\n", argv[i]); return 2; }
     }
     if (wait) {
         long since = status_num(port, "seq");
@@ -567,20 +577,20 @@ static int cmd_answers(int port, int argc, char **argv) {
         sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"answers\"}"); char *resp = NULL;
         if (!send_cmd(port, &b, &resp)) { jv *j = json_parse(resp ? resp : "", resp ? strlen(resp) : 0); const char *st = j ? json_gets(j, "state", NULL) : NULL;
             int open = st && !strcmp(st, "open"); json_free(j); free(resp);
-            if (open && answers_wait(port, since, timeout) < 0) { fprintf(stderr, "winless answers: timed out\n"); return 1; } }
+            if (open && answers_wait(port, since, timeout) < 0) { fprintf(stderr, "winmore answers: timed out\n"); return 1; } }
     }
     int st = 0; if (print_answers(port, &st)) return 1;
     return st == 2 ? 0 : st == 3 ? 3 : st == 1 ? 1 : 1;
 }
 
-/* winless edit R1 C1 R2 C2 TEXT|-   replace the range [R1:C1, R2:C2) (rows from 1, columns in code points from 1, end excluded)
- * winless undo                       undo the last edit
- * winless redo                       redo the last undone edit
- * winless write [-f]                 write the text to its file (-f: even if the file changed on disk) */
+/* winmore edit R1 C1 R2 C2 TEXT|-   replace the range [R1:C1, R2:C2) (rows from 1, columns in code points from 1, end excluded)
+ * winmore undo                       undo the last edit
+ * winmore redo                       redo the last undone edit
+ * winmore write [-f]                 write the text to its file (-f: even if the file changed on disk) */
 static int cmd_edit(int port, const char *cmd, int argc, char **argv) {
     sb_t b; sb_init(&b); sb_printf(&b, "{\"cmd\":\"%s\"", cmd);
     if (!strcmp(cmd, "edit")) {
-        if (argc != 5) { sb_free(&b); fprintf(stderr, "usage: winless edit R1 C1 R2 C2 TEXT|-\n"); return 2; }
+        if (argc != 5) { sb_free(&b); fprintf(stderr, "usage: winmore edit R1 C1 R2 C2 TEXT|-\n"); return 2; }
         const char *names[4] = { "r1", "c1", "r2", "c2" };
         for (int i = 0; i < 4; i++) { jkey(&b, names[i]); json_put_number(&b, atof(argv[i])); }
         char *txt = NULL; size_t tl = 0;
@@ -592,7 +602,7 @@ static int cmd_edit(int port, const char *cmd, int argc, char **argv) {
         for (int i = 0; i < argc; i++) {
             if (!strcmp(argv[i], "--force") || !strcmp(argv[i], "-f")) sb_puts(&b, ",\"force\":true");
             else if (is_num(argv[i])) { jkey(&b, "n"); json_put_number(&b, atof(argv[i])); }
-            else { sb_free(&b); fprintf(stderr, "usage: winless revert [N] [--force]\n"); return 2; }
+            else { sb_free(&b); fprintf(stderr, "usage: winmore revert [N] [--force]\n"); return 2; }
         }
     }
     sb_putc(&b, '}');
@@ -600,18 +610,18 @@ static int cmd_edit(int port, const char *cmd, int argc, char **argv) {
     if (send_cmd(port, &b, &resp)) return 1;
     jv *j = json_parse(resp ? resp : "", resp ? strlen(resp) : 0); free(resp);
     int ok = json_getbool(j, "ok", 0);
-    if (!ok) { const char *e = json_gets(j, "error", NULL); fprintf(stderr, "winless %s: %s\n", cmd, e ? e : "failed"); }
+    if (!ok) { const char *e = json_gets(j, "error", NULL); fprintf(stderr, "winmore %s: %s\n", cmd, e ? e : "failed"); }
     json_free(j);
     return ok ? 0 : 1;
 }
 
-/* winless history: the earlier versions of the file that writes have kept, oldest first (winless revert N puts one back) */
+/* winmore history: the earlier versions of the file that writes have kept, oldest first (winmore revert N puts one back) */
 static int cmd_history(int port) {
     sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"history\"}");
     char *resp = NULL;
     if (send_cmd(port, &b, &resp)) return 1;
     jv *j = json_parse(resp ? resp : "", resp ? strlen(resp) : 0); free(resp);
-    if (!j || !json_getbool(j, "ok", 0)) { const char *e = j ? json_gets(j, "error", NULL) : NULL; fprintf(stderr, "winless history: %s\n", e ? e : "failed"); json_free(j); return 1; }
+    if (!j || !json_getbool(j, "ok", 0)) { const char *e = j ? json_gets(j, "error", NULL) : NULL; fprintf(stderr, "winmore history: %s\n", e ? e : "failed"); json_free(j); return 1; }
     const jv *items = json_get(j, "items");
     printf("%s\n", json_gets(j, "path", NULL));
     if (!items || items->t != J_ARR || items->n == 0) puts("  (no earlier versions kept yet)");
@@ -630,7 +640,7 @@ static jv *ask(int port, sb_t *b, const char *what) {         /* send a command,
     char *resp = NULL;
     if (send_cmd(port, b, &resp)) return NULL;
     jv *j = json_parse(resp ? resp : "", resp ? strlen(resp) : 0); free(resp);
-    if (!j || !json_getbool(j, "ok", 0)) { const char *e = j ? json_gets(j, "error", NULL) : NULL; fprintf(stderr, "winless %s: %s\n", what, e ? e : "failed"); json_free(j); return NULL; }
+    if (!j || !json_getbool(j, "ok", 0)) { const char *e = j ? json_gets(j, "error", NULL) : NULL; fprintf(stderr, "winmore %s: %s\n", what, e ? e : "failed"); json_free(j); return NULL; }
     return j;
 }
 /* annotate [--kind note|slop|keep] R1 C1 R2 C2 [NOTE]   (rows and columns from 1, the end excluded -- as for edit)
@@ -645,7 +655,7 @@ static int cmd_annotate(int port, int argc, char **argv) {
         const char *names[4] = { "r1", "c1", "r2", "c2" };
         for (int i = 0; i < 4; i++) { jkey(&b, names[i]); json_put_number(&b, atof(argv[i])); }
         if (argc == 5) note = argv[4];
-    } else { sb_free(&b); fprintf(stderr, "usage: winless annotate [--kind note|slop|keep] R1 C1 R2 C2 [NOTE] | annotate [--kind K] --file [NOTE]\n"); return 2; }
+    } else { sb_free(&b); fprintf(stderr, "usage: winmore annotate [--kind note|slop|keep] R1 C1 R2 C2 [NOTE] | annotate [--kind K] --file [NOTE]\n"); return 2; }
     sb_t clean; sb_init(&clean); sb_put_utf8_clean(&clean, note, strlen(note));
     jopt(&b, "note", clean.s); sb_free(&clean); sb_putc(&b, '}');
     jv *j = ask(port, &b, "annotate"); if (!j) return 1;
@@ -657,7 +667,7 @@ static int cmd_annotations(int port, int argc, char **argv) {
     sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"annotations\"");
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--all")) sb_puts(&b, ",\"all\":true"); else if (!strcmp(argv[i], "--deleted")) sb_puts(&b, ",\"deleted\":true");
-        else { sb_free(&b); fprintf(stderr, "usage: winless annotations [--all] [--deleted]\n"); return 2; }
+        else { sb_free(&b); fprintf(stderr, "usage: winmore annotations [--all] [--deleted]\n"); return 2; }
     }
     sb_putc(&b, '}');
     jv *j = ask(port, &b, "annotations"); if (!j) return 1;
@@ -679,14 +689,14 @@ static int cmd_annotations(int port, int argc, char **argv) {
 /* unannotate [--restore] ID: hide a note (nothing is deleted from the database), or bring it back */
 static int cmd_unannotate(int port, int argc, char **argv) {
     int restore = argc > 0 && !strcmp(argv[0], "--restore");
-    if (argc != 1 + restore || !is_num(argv[restore])) { fprintf(stderr, "usage: winless unannotate [--restore] ID\n"); return 2; }
+    if (argc != 1 + restore || !is_num(argv[restore])) { fprintf(stderr, "usage: winmore unannotate [--restore] ID\n"); return 2; }
     sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"unannotate\""); jkey(&b, "id"); json_put_number(&b, atof(argv[restore])); if (restore) sb_puts(&b, ",\"restore\":true"); sb_putc(&b, '}');
     jv *j = ask(port, &b, "unannotate"); if (!j) return 1; json_free(j);
     return 0;
 }
 /* filter R1 C1 R2 C2 [--lines] [--timeout S] COMMAND: replace the range with the output of a shell command run on it (one undoable edit) */
 static int cmd_filter(int port, int argc, char **argv) {
-    if (argc < 5) { fprintf(stderr, "usage: winless filter R1 C1 R2 C2 [--lines] [--timeout S] COMMAND\n"); return 2; }
+    if (argc < 5) { fprintf(stderr, "usage: winmore filter R1 C1 R2 C2 [--lines] [--timeout S] COMMAND\n"); return 2; }
     sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"filter\"");
     const char *names[4] = { "r1", "c1", "r2", "c2" };
     for (int i = 0; i < 4; i++) { jkey(&b, names[i]); json_put_number(&b, atof(argv[i])); }
@@ -696,7 +706,7 @@ static int cmd_filter(int port, int argc, char **argv) {
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc - 1) { jkey(&b, "timeout"); json_put_number(&b, atof(argv[++i])); }
         else break;
     }
-    if (i != argc - 1) { sb_free(&b); fprintf(stderr, "usage: winless filter R1 C1 R2 C2 [--lines] [--timeout S] COMMAND\n"); return 2; }
+    if (i != argc - 1) { sb_free(&b); fprintf(stderr, "usage: winmore filter R1 C1 R2 C2 [--lines] [--timeout S] COMMAND\n"); return 2; }
     jopt(&b, "command", argv[i]); sb_putc(&b, '}');
     jv *j = ask(port, &b, "filter"); if (!j) return 1; json_free(j);
     return 0;
@@ -733,7 +743,7 @@ static int cmd_revise(int port, int argc, char **argv) {
         else if (!strcmp(argv[i], "--backend") && i + 1 < argc) backend = argv[++i];
         else if (!strcmp(argv[i], "--id") && i + 1 < argc) { jkey(&b, "id"); json_put_number(&b, atof(argv[++i])); }
         else if (!strcmp(argv[i], "--range") && i + 4 < argc) { const char *nm[4] = { "r1", "c1", "r2", "c2" }; for (int k = 0; k < 4; k++) { jkey(&b, nm[k]); json_put_number(&b, atof(argv[++i])); } }
-        else { sb_free(&b); fprintf(stderr, "usage: winless revise [--backend claude|api] [--id N | --range R1 C1 R2 C2] [--wait]\n"); return 2; }
+        else { sb_free(&b); fprintf(stderr, "usage: winmore revise [--backend claude|api] [--id N | --range R1 C1 R2 C2] [--wait]\n"); return 2; }
     }
     if (backend) jopt(&b, "backend", backend);
     sb_putc(&b, '}');
@@ -749,13 +759,88 @@ static int cmd_revise(int port, int argc, char **argv) {
     }
 }
 /* review status | accept N | reject N | accept-all | reject-all | edit N TEXT | finish | cancel */
+/* propose FILE.json: hand the open window my own list of edits ({"edits":[{find, replace, why, id?, category?, source?, annotation?}]}); they open as a review */
+static int cmd_propose(int port, int argc, char **argv) {
+    if (argc != 1) { fprintf(stderr, "usage: winmore propose FILE.json|-\n"); return 2; }
+    sb_t in; sb_init(&in);
+    FILE *f = !strcmp(argv[0], "-") ? stdin : fopen(argv[0], "r");
+    if (!f) { fprintf(stderr, "winmore propose: cannot read %s\n", argv[0]); return 1; }
+    char buf[8192]; size_t k; while ((k = fread(buf, 1, sizeof buf, f)) > 0) sb_put(&in, buf, k);
+    if (f != stdin) fclose(f);
+    sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"propose\""); jkey(&b, "json"); json_put_string(&b, in.s, in.len); sb_free(&in);
+    if (strcmp(argv[0], "-")) {                                    /* the decisions are kept beside the proposals: FILE.json -> FILE.state.json */
+        size_t l = strlen(argv[0]); char *sp = xmalloc(l + 16); snprintf(sp, l + 16, "%.*s.state.json", (int)(l > 5 && !strcmp(argv[0] + l - 5, ".json") ? l - 5 : l), argv[0]);
+        char *rp = realpath(sp, NULL); if (!rp) { char *d = realpath(".", NULL); if (d) { if (sp[0] == '/') rp = xstrdup(sp); else { rp = xmalloc(strlen(d) + strlen(sp) + 2); sprintf(rp, "%s/%s", d, sp); } free(d); } }
+        if (rp) { jopt(&b, "state", rp); free(rp); } free(sp);
+    }
+    sb_putc(&b, '}');
+    jv *j = ask(port, &b, "propose"); if (!j) return 1;
+    printf("%.0f edit(s), %.0f usable, %.0f change(s) to review\n", json_getnum(j, "edits", 0), json_getnum(j, "usable", 0), json_getnum(j, "changes", 0));
+    json_free(j);
+    return 0;
+}
+static void print_awaiting(const jv *j, int json) {          /* the changes the author has commented on and I have not answered */
+    const jv *isl = json_get(j, "islands");
+    for (size_t i = 0; isl && i < isl->n; i++) {
+        const jv *it = isl->items[i]; if (!json_getbool(it, "awaiting", 0)) continue;
+        const jv *th = json_get(it, "thread"); if (!th || !th->n) continue;
+        const jv *last = th->items[th->n - 1];
+        if (json) printf("{\"n\":%.0f,\"id\":\"%s\",\"comment\":\"%s\"}\n", json_getnum(it, "n", 0), json_gets(it, "id", NULL) ? json_gets(it, "id", NULL) : "", json_gets(last, "text", NULL));
+        else printf("change %.0f%s%s%s: %s\n", json_getnum(it, "n", 0), json_gets(it, "id", NULL) ? " (" : "", json_gets(it, "id", NULL) ? json_gets(it, "id", NULL) : "", json_gets(it, "id", NULL) ? ")" : "", json_gets(last, "text", NULL));
+    }
+}
+/* journal [--limit N] [--verify]: what changed the notes, when and by whom; --verify replays the whole journal and compares it with the notes as they are */
+static int cmd_journal(int port, int argc, char **argv) {
+    long limit = 0; int verify = 0;
+    for (int i = 0; i < argc; i++) { if (!strcmp(argv[i], "--verify")) verify = 1; else if (!strcmp(argv[i], "--limit") && i + 1 < argc) limit = atol(argv[++i]); else { fprintf(stderr, "usage: winmore journal [--limit N] [--verify]\n"); return 2; } }
+    sb_t b; sb_init(&b); sb_printf(&b, "{\"cmd\":\"journal\",\"limit\":%ld,\"verify\":%s}", limit, verify ? "true" : "false");
+    jv *j = ask(port, &b, "journal"); if (!j) return 1;
+    if (verify) { int m = json_getbool(j, "match", 0); printf("%s: the journal (%.0f entries) %s the notes as they are\n", m ? "ok" : "MISMATCH", json_getnum(j, "head", 0), m ? "replays to" : "does NOT replay to"); json_free(j); return m ? 0 : 1; }
+    const jv *items = json_get(j, "items");
+    for (size_t i = 0; items && i < items->n; i++) {
+        const jv *it = items->items[i];
+        printf("%.0f  %s  %-8s  %s %.0f  %s\n", json_getnum(it, "seq", 0), json_gets(it, "ts", NULL), json_gets(it, "who", NULL), json_gets(it, "table", NULL), json_getnum(it, "key", 0), json_gets(it, "op", NULL));
+    }
+    json_free(j);
+    return 0;
+}
 static int cmd_review(int port, int argc, char **argv) {
     const char *act = argc > 0 ? argv[0] : "status"; long n = 0; const char *text = NULL;
+    if (!strcmp(act, "wait")) {                                    /* wait [--json] [--timeout S]: until the author has a comment I have not answered, or the review ends */
+        int json = 0; double tmo = 0;
+        for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--json")) json = 1; else if (!strcmp(argv[i], "--timeout") && i + 1 < argc) tmo = atof(argv[++i]); else { fprintf(stderr, "usage: winmore review wait [--json] [--timeout S]\n"); return 2; } }
+        double t0 = now_monotonic();
+        for (;;) {
+            jv *s = review_call(port, "status", 0, NULL); if (!s) return 1;
+            const char *state = json_gets(s, "state", NULL);
+            if (!state || strcmp(state, "ready")) { printf("%s\n", json ? "{\"state\":\"ended\"}" : "the review has ended"); json_free(s); return 0; }
+            if (json_getnum(s, "awaiting", 0) > 0) { print_awaiting(s, json); json_free(s); return 0; }
+            json_free(s);
+            if (tmo > 0 && now_monotonic() - t0 > tmo) return 3;
+            msleep(300);
+        }
+    }
+    if (!strcmp(act, "comment") || !strcmp(act, "reply")) {        /* comment N TEXT | reply N [--say T] [--replace T] [--why T] [--edit K] */
+        if (argc < 3 || !is_num(argv[1])) { fprintf(stderr, "usage: winmore review comment N TEXT | reply N [TEXT] [--replace T] [--why T] [--edit K]\n"); return 2; }
+        sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"review\""); jopt(&b, "action", act); jkey(&b, "n"); json_put_number(&b, atof(argv[1]));
+        for (int i = 2; i < argc; i++) {
+            if (!strcmp(argv[i], "--replace") && i + 1 < argc) jopt(&b, "replace", argv[++i]);
+            else if (!strcmp(argv[i], "--why") && i + 1 < argc) jopt(&b, "why", argv[++i]);
+            else if (!strcmp(argv[i], "--edit") && i + 1 < argc) { jkey(&b, "edit"); json_put_number(&b, atof(argv[++i])); }
+            else if (!strcmp(argv[i], "--say") && i + 1 < argc) jopt(&b, "text", argv[++i]);
+            else if (argv[i][0] != '-') jopt(&b, "text", argv[i]);
+            else { sb_free(&b); fprintf(stderr, "winmore review: unknown argument %s\n", argv[i]); return 2; }
+        }
+        sb_putc(&b, '}');
+        jv *j = ask(port, &b, "review"); if (!j) return 1; json_free(j);
+        return 0;
+    }
+    if (!strcmp(act, "drop") || !strcmp(act, "undecide")) { if (argc < 2 || !is_num(argv[1])) { fprintf(stderr, "usage: winmore review drop N | undecide N\n"); return 2; } n = atol(argv[1]); jv *j = review_call(port, act, n, NULL); if (!j) return 1; json_free(j); return 0; }
     if (!strcmp(act, "accept") || !strcmp(act, "reject") || !strcmp(act, "edit")) {
-        if (argc < 2 || !is_num(argv[1]) || (!strcmp(act, "edit") && argc < 3)) { fprintf(stderr, "usage: winless review accept N | reject N | edit N TEXT\n"); return 2; }
+        if (argc < 2 || !is_num(argv[1]) || (!strcmp(act, "edit") && argc < 3)) { fprintf(stderr, "usage: winmore review accept N | reject N | edit N TEXT\n"); return 2; }
         n = atol(argv[1]); if (argc > 2) text = argv[2];
     } else if (strcmp(act, "status") && strcmp(act, "accept-all") && strcmp(act, "reject-all") && strcmp(act, "finish") && strcmp(act, "cancel")) {
-        fprintf(stderr, "usage: winless review status | accept N | reject N | accept-all | reject-all | edit N TEXT | finish | cancel\n"); return 2;
+        fprintf(stderr, "usage: winmore review status | accept N | reject N | accept-all | reject-all | edit N TEXT | finish | cancel\n"); return 2;
     }
     jv *j = review_call(port, act, n, text); if (!j) return 1;
     if (!strcmp(act, "status")) print_review(j);
@@ -768,7 +853,7 @@ static int cmd_review(int port, int argc, char **argv) {
     return 0;
 }
 static int cmd_backend(int port, int argc, char **argv) {
-    if (argc != 1 || (strcmp(argv[0], "claude") && strcmp(argv[0], "api"))) { fprintf(stderr, "usage: winless backend claude|api\n"); return 2; }
+    if (argc != 1 || (strcmp(argv[0], "claude") && strcmp(argv[0], "api"))) { fprintf(stderr, "usage: winmore backend claude|api\n"); return 2; }
     sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"backend\""); jopt(&b, "value", argv[0]); sb_putc(&b, '}');
     jv *j = ask(port, &b, "backend"); if (!j) return 1; json_free(j);
     return 0;
@@ -778,11 +863,11 @@ static int cmd_status(int port, int argc, char **argv) {
     int json = 0, text = 0;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--json")) json = 1; else if (!strcmp(argv[i], "--text")) text = 1;
-        else { fprintf(stderr, "winless status: unknown argument %s\n", argv[i]); return 2; }
+        else { fprintf(stderr, "winmore status: unknown argument %s\n", argv[i]); return 2; }
     }
     ensure_server(port, 0);
     char *r = NULL; size_t rl = 0;
-    if (http_do(port, "GET", "/status", NULL, 0, 10.0, &r, &rl) != 200) { fprintf(stderr, "winless: no status\n"); free(r); return 1; }
+    if (http_do(port, "GET", "/status", NULL, 0, 10.0, &r, &rl) != 200) { fprintf(stderr, "winmore: no status\n"); free(r); return 1; }
     if (json) { printf("%s\n", r); free(r); return 0; }
     jv *j = json_parse(r, rl); free(r);
     const jv *v = json_get(j, "view");
@@ -810,14 +895,14 @@ static int cmd_wait(int port, int argc, char **argv) {
     double timeout = 86400;
     for (int i = 0; i < argc; i++) {
         if (!strcmp(argv[i], "--timeout") && i + 1 < argc) timeout = atof(argv[++i]);
-        else { fprintf(stderr, "winless wait: unknown argument %s\n", argv[i]); return 2; }
+        else { fprintf(stderr, "winmore wait: unknown argument %s\n", argv[i]); return 2; }
     }
     ensure_server(port, 0);
     long since = status_num(port, "seq");
     char path[128]; snprintf(path, sizeof path, "/wait?since=%ld&timeout=%g", since, timeout);
     char *r = NULL; size_t rl = 0;
     int code = http_do(port, "GET", path, NULL, 0, timeout + 30, &r, &rl);
-    if (code != 200) { fprintf(stderr, "winless wait: no answer from the server\n"); free(r); return 1; }
+    if (code != 200) { fprintf(stderr, "winmore wait: no answer from the server\n"); free(r); return 1; }
     jv *j = json_parse(r, rl); free(r);
     int to = json_getbool(j, "timeout", 1);
     const char *ev = json_gets(j, "event", NULL);
@@ -852,7 +937,7 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
         for (int i = 0; i + 1 < ac; i++) if (!strcmp(av[i], "--exit-when-idle")) idle = atof(av[i + 1]);
         return server_run(port, idle);
     }
-    if (!strcmp(cmd, "start")) { ensure_server(port, 0); printf("winless server on port %d\n", port); return 0; }
+    if (!strcmp(cmd, "start")) { ensure_server(port, 0); printf("winmore server on port %d\n", port); return 0; }
     if (!strcmp(cmd, "stop")) {
         int force = 0; for (int i = 0; i < ac; i++) if (!strcmp(av[i], "--force")) force = 1;
         int ports[64], n = 0, refused = 0;
@@ -863,7 +948,7 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
             const char *body = force ? "{\"cmd\":\"stop\",\"force\":true}" : "{\"cmd\":\"stop\"}";
             http_do(ports[i], "POST", "/cmd", body, strlen(body), 5.0, &r, &rl);
             jv *j = json_parse(r ? r : "", r ? rl : 0); free(r);
-            if (j && !json_getbool(j, "ok", 1)) { const char *e = json_gets(j, "error", NULL); fprintf(stderr, "winless stop (port %d): %s\n", ports[i], e ? e : "refused"); refused = 1; }
+            if (j && !json_getbool(j, "ok", 1)) { const char *e = json_gets(j, "error", NULL); fprintf(stderr, "winmore stop (port %d): %s\n", ports[i], e ? e : "refused"); refused = 1; }
             json_free(j);
         }
         return refused ? 1 : 0;
@@ -874,6 +959,8 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
     if (!strcmp(cmd, "status")) return cmd_status(port, ac, av);
     if (!strcmp(cmd, "history")) return cmd_history(port);
     if (!strcmp(cmd, "revise")) return cmd_revise(port, ac, av);
+    if (!strcmp(cmd, "propose")) return cmd_propose(port, ac, av);
+    if (!strcmp(cmd, "journal")) return cmd_journal(port, ac, av);
     if (!strcmp(cmd, "review")) return cmd_review(port, ac, av);
     if (!strcmp(cmd, "backend")) return cmd_backend(port, ac, av);
     if (!strcmp(cmd, "annotate")) return cmd_annotate(port, ac, av);
@@ -887,56 +974,56 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
         ensure_server(port, 0);
         return ensure_window(port, windowed) ? 0 : 1;
     }
-    if (!strcmp(cmd, "type")) {                            /* winless type [--commit] TEXT: fill the open bottom panel (and apply it) */
+    if (!strcmp(cmd, "type")) {                            /* winmore type [--commit] TEXT: fill the open bottom panel (and apply it) */
         int commit = ac > 0 && !strcmp(av[0], "--commit");
-        if (ac < 1 + commit) { fprintf(stderr, "usage: winless type [--commit] TEXT\n"); return 2; }
+        if (ac < 1 + commit) { fprintf(stderr, "usage: winmore type [--commit] TEXT\n"); return 2; }
         sb_init(&b); sb_puts(&b, "{\"cmd\":\"type\""); jopt(&b, "text", av[commit]); if (commit) sb_puts(&b, ",\"commit\":true"); sb_putc(&b, '}');
         return send_cmd(port, &b, NULL);
     }
-    if (!strcmp(cmd, "ex")) {                              /* winless ex COMMAND: run an ex command (s/a/b/g, 5, w ...) in the window */
-        if (ac < 1) { fprintf(stderr, "usage: winless ex COMMAND\n"); return 2; }
+    if (!strcmp(cmd, "ex")) {                              /* winmore ex COMMAND: run an ex command (s/a/b/g, 5, w ...) in the window */
+        if (ac < 1) { fprintf(stderr, "usage: winmore ex COMMAND\n"); return 2; }
         sb_init(&b); sb_puts(&b, "{\"cmd\":\"ex\""); jopt(&b, "text", av[0]); sb_putc(&b, '}');
         return send_cmd(port, &b, NULL);
     }
     if (!strcmp(cmd, "goto")) {
-        if (ac != 1) { fprintf(stderr, "usage: winless goto LINE|N%%|top|bottom\n"); return 2; }
+        if (ac != 1) { fprintf(stderr, "usage: winmore goto LINE|N%%|top|bottom\n"); return 2; }
         sb_init(&b); sb_puts(&b, "{\"cmd\":\"goto\"");
         size_t l = strlen(av[0]);
         if (!strcasecmp(av[0], "top") || !strcasecmp(av[0], "bottom")) { for (char *p = av[0]; *p; p++) *p = (char)((*p >= 'A' && *p <= 'Z') ? *p + 32 : *p); jopt(&b, "where", av[0]); }
         else if (l > 1 && av[0][l - 1] == '%') { jkey(&b, "percent"); json_put_number(&b, atof(av[0])); }
         else if (is_num(av[0])) { jkey(&b, "line"); json_put_number(&b, atof(av[0])); }
-        else { sb_free(&b); fprintf(stderr, "winless goto: not a line, percentage, top or bottom: %s\n", av[0]); return 2; }
+        else { sb_free(&b); fprintf(stderr, "winmore goto: not a line, percentage, top or bottom: %s\n", av[0]); return 2; }
         sb_putc(&b, '}');
         return send_cmd(port, &b, NULL);
     }
     if (!strcmp(cmd, "scroll")) {
         int page = 0; const char *n = NULL;
-        for (int i = 0; i < ac; i++) { if (!strcmp(av[i], "-p") || !strcmp(av[i], "--page")) page = 1; else if (is_num(av[i]) && !n) n = av[i]; else { fprintf(stderr, "usage: winless scroll [-p] N\n"); return 2; } }
-        if (!n) { fprintf(stderr, "usage: winless scroll [-p] N\n"); return 2; }
+        for (int i = 0; i < ac; i++) { if (!strcmp(av[i], "-p") || !strcmp(av[i], "--page")) page = 1; else if (is_num(av[i]) && !n) n = av[i]; else { fprintf(stderr, "usage: winmore scroll [-p] N\n"); return 2; } }
+        if (!n) { fprintf(stderr, "usage: winmore scroll [-p] N\n"); return 2; }
         sb_init(&b); sb_puts(&b, "{\"cmd\":\"scroll\",\"n\":"); json_put_number(&b, atof(n)); sb_printf(&b, ",\"page\":%s}", page ? "true" : "false");
         return send_cmd(port, &b, NULL);
     }
     if (!strcmp(cmd, "search")) {
         int back = 0; const char *pat = NULL;
-        for (int i = 0; i < ac; i++) { if (!strcmp(av[i], "-b") || !strcmp(av[i], "--backward")) back = 1; else if (!pat) pat = av[i]; else { fprintf(stderr, "usage: winless search [-b] PATTERN\n"); return 2; } }
-        if (!pat) { fprintf(stderr, "usage: winless search [-b] PATTERN\n"); return 2; }
+        for (int i = 0; i < ac; i++) { if (!strcmp(av[i], "-b") || !strcmp(av[i], "--backward")) back = 1; else if (!pat) pat = av[i]; else { fprintf(stderr, "usage: winmore search [-b] PATTERN\n"); return 2; } }
+        if (!pat) { fprintf(stderr, "usage: winmore search [-b] PATTERN\n"); return 2; }
         sb_init(&b); sb_puts(&b, "{\"cmd\":\"search\""); jopt(&b, "pattern", pat); sb_printf(&b, ",\"backward\":%s}", back ? "true" : "false");
         return send_cmd(port, &b, NULL);
     }
     if (!strcmp(cmd, "mark")) {
-        if (ac < 1 || ac > 2) { fprintf(stderr, "usage: winless mark A[-B] [COLOR]\n"); return 2; }
+        if (ac < 1 || ac > 2) { fprintf(stderr, "usage: winmore mark A[-B] [COLOR]\n"); return 2; }
         long lo = atol(av[0]), hi = lo; const char *dash = strchr(av[0], '-');
         if (dash && dash[1]) hi = atol(dash + 1);
         sb_init(&b); sb_printf(&b, "{\"cmd\":\"mark\",\"a\":%ld,\"b\":%ld", lo, hi); jopt(&b, "color", ac > 1 ? av[1] : NULL); sb_putc(&b, '}');
         return send_cmd(port, &b, NULL);
     }
     if (!strcmp(cmd, "hl")) {
-        if (ac < 1 || ac > 2) { fprintf(stderr, "usage: winless hl PATTERN [COLOR]\n"); return 2; }
+        if (ac < 1 || ac > 2) { fprintf(stderr, "usage: winmore hl PATTERN [COLOR]\n"); return 2; }
         sb_init(&b); sb_puts(&b, "{\"cmd\":\"hl\""); jopt(&b, "pattern", av[0]); jopt(&b, "color", ac > 1 ? av[1] : NULL); sb_putc(&b, '}');
         return send_cmd(port, &b, NULL);
     }
     if (!strcmp(cmd, "key")) {
-        if (ac < 1) { fprintf(stderr, "usage: winless key KEY...\n"); return 2; }
+        if (ac < 1) { fprintf(stderr, "usage: winmore key KEY...\n"); return 2; }
         sb_init(&b); sb_puts(&b, "{\"cmd\":\"key\",\"keys\":[");
         for (int i = 0; i < ac; i++) {
             const char *k = av[i];
@@ -956,7 +1043,7 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
             else if (!strcmp(av[i], "--numbers")) numbers = 1; else if (!strcmp(av[i], "--no-numbers")) numbers = 0;
             else if (!strcmp(av[i], "--wrap")) wrap = 1; else if (!strcmp(av[i], "--chop")) wrap = 0;
             else if (!strcmp(av[i], "--markdown")) markdown = 1; else if (!strcmp(av[i], "--no-markdown")) markdown = 0;
-            else { fprintf(stderr, "winless config: unknown argument %s\n", av[i]); return 2; }
+            else { fprintf(stderr, "winmore config: unknown argument %s\n", av[i]); return 2; }
         }
         sb_init(&b); sb_puts(&b, "{\"cmd\":\"config\"");
         if (theme) jopt(&b, "theme", theme);
@@ -969,7 +1056,7 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
         return send_cmd(port, &b, NULL);
     }
     if (!strcmp(cmd, "flash")) {
-        if (ac < 1) { fprintf(stderr, "usage: winless flash TEXT\n"); return 2; }
+        if (ac < 1) { fprintf(stderr, "usage: winmore flash TEXT\n"); return 2; }
         sb_t t; sb_init(&t);
         for (int i = 0; i < ac; i++) { if (i) sb_putc(&t, ' '); sb_puts(&t, av[i]); }
         sb_init(&b); sb_puts(&b, "{\"cmd\":\"flash\""); jopt(&b, "text", t.s); sb_putc(&b, '}'); sb_free(&t);
@@ -978,7 +1065,7 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
     if (!strcmp(cmd, "next") || !strcmp(cmd, "prev") || !strcmp(cmd, "clear") || !strcmp(cmd, "unmark") || !strcmp(cmd, "unhl") || !strcmp(cmd, "close"))
         return simple_cmd(port, cmd);
 
-    fprintf(stderr, "winless: unknown command: %s\n", cmd);
+    fprintf(stderr, "winmore: unknown command: %s\n", cmd);
     usage(stderr);
     return 2;
 }
