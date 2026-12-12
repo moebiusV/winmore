@@ -767,7 +767,13 @@ static int cmd_propose(int port, int argc, char **argv) {
     if (!f) { fprintf(stderr, "winless propose: cannot read %s\n", argv[0]); return 1; }
     char buf[8192]; size_t k; while ((k = fread(buf, 1, sizeof buf, f)) > 0) sb_put(&in, buf, k);
     if (f != stdin) fclose(f);
-    sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"propose\""); jkey(&b, "json"); json_put_string(&b, in.s, in.len); sb_putc(&b, '}'); sb_free(&in);
+    sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"propose\""); jkey(&b, "json"); json_put_string(&b, in.s, in.len); sb_free(&in);
+    if (strcmp(argv[0], "-")) {                                    /* the decisions are kept beside the proposals: FILE.json -> FILE.state.json */
+        size_t l = strlen(argv[0]); char *sp = xmalloc(l + 16); snprintf(sp, l + 16, "%.*s.state.json", (int)(l > 5 && !strcmp(argv[0] + l - 5, ".json") ? l - 5 : l), argv[0]);
+        char *rp = realpath(sp, NULL); if (!rp) { char *d = realpath(".", NULL); if (d) { if (sp[0] == '/') rp = xstrdup(sp); else { rp = xmalloc(strlen(d) + strlen(sp) + 2); sprintf(rp, "%s/%s", d, sp); } free(d); } }
+        if (rp) { jopt(&b, "state", rp); free(rp); } free(sp);
+    }
+    sb_putc(&b, '}');
     jv *j = ask(port, &b, "propose"); if (!j) return 1;
     printf("%.0f edit(s), %.0f usable, %.0f change(s) to review\n", json_getnum(j, "edits", 0), json_getnum(j, "usable", 0), json_getnum(j, "changes", 0));
     json_free(j);

@@ -570,6 +570,7 @@ static struct {
     char scope[24], backend[16]; double started;
     int layout;                                                   /* 0: the model's review, changes shown in place; 1: a program's proposals, in the pane layout */
     rv_thread *thr; long comments;                                /* a discussion per change; how many comments the author has made in all */
+    char *state_path;                                             /* where decisions and discussions are kept as they happen (a program's proposals only) */
 } RV;
 static char g_backend[16];                                        /* set with the `backend` command; else $WINLESS_BACKEND; else claude */
 
@@ -578,7 +579,7 @@ static void rv_clear(void) {
     edits_free(RV.edits, RV.nedits); islands_free(RV.isl, RV.nisl);
     if (RV.custom) for (size_t i = 0; i < RV.nisl; i++) free(RV.custom[i]);
     if (RV.thr) for (size_t i = 0; i < RV.nisl; i++) { for (size_t k = 0; k < RV.thr[i].n; k++) free(RV.thr[i].m[k].text); free(RV.thr[i].m); }
-    free(RV.thr);
+    free(RV.thr); free(RV.state_path);
     free(RV.custom); free(RV.decision); free(RV.keep); free(RV.ann);
     memset(&RV, 0, sizeof RV);
 }
@@ -796,6 +797,72 @@ static void revise_command(const jv *v, sb_t *r) {
     sb_printf(r, "{\"ok\":true,\"started\":true,\"notes\":%zu,\"backend\":\"%s\"}", RV.nann, RV.backend);
 }
 
+/* ---- the state of a proposal review, kept in a file beside the proposals, written as each decision is made, so a review can be closed and resumed
+ * and so that what the author decided (and said) stays as a record.  A change is known by its edit's id, or by its text when it has none. */
+static const char *decision_name(int d);
+static const char *island_key(size_t g) { const edit_item *e = &RV.edits[RV.isl[g].idx[0]]; return e->id ? e->id : e->find; }
+static void rv_save(int finished) {
+    if (!RV.state_path || RV.state != RV_READY) return;
+    sb_t o; sb_init(&o);
+    sb_puts(&o, "{\"file\":"); json_put_string(&o, H.path ? H.path : "", H.path ? strlen(H.path) : 0);
+    sb_printf(&o, ",\"saved\":%ld,\"finished\":%s,\"items\":[", (long)time(NULL), finished ? "true" : "false");
+    for (size_t g = 0; g < RV.nisl; g++) {
+        const char *k = island_key(g);
+        sb_printf(&o, "%s{\"key\":", g ? "," : ""); json_put_string(&o, k, strlen(k));
+        sb_printf(&o, ",\"decision\":\"%s\",\"custom\":", decision_name(RV.decision[g]));
+        if (RV.custom[g]) json_put_string(&o, RV.custom[g], strlen(RV.custom[g])); else sb_puts(&o, "null");
+        sb_puts(&o, ",\"edits\":[");
+        for (size_t q = 0; q < RV.isl[g].nidx; q++) {
+            const edit_item *e = &RV.edits[RV.isl[g].idx[q]];
+            sb_printf(&o, "%s{\"replace\":", q ? "," : ""); json_put_string(&o, e->replace, strlen(e->replace));
+            sb_puts(&o, ",\"why\":"); json_put_string(&o, e->why, strlen(e->why)); sb_putc(&o, '}');
+        }
+        sb_puts(&o, "],\"thread\":[");
+        for (size_t q = 0; q < RV.thr[g].n; q++) {
+            const rv_msg *mm = &RV.thr[g].m[q];
+            sb_printf(&o, "%s{\"from\":\"%s\",\"t\":%ld,\"text\":", q ? "," : "", mm->from ? "assistant" : "author", (long)mm->t); json_put_string(&o, mm->text, strlen(mm->text)); sb_putc(&o, '}');
+        }
+        sb_puts(&o, "]}");
+    }
+    sb_puts(&o, "]}\n");
+    (void)write_atomic(RV.state_path, o.s, o.len);
+    sb_free(&o);
+}
+static void rv_resume(void) {                                     /* pick up what an earlier session of this review decided and said */
+    size_t sl; char *txt = RV.state_path ? read_file(RV.state_path, &sl) : NULL;
+    if (!txt) return;
+    jv *root = json_parse(txt, sl); free(txt);
+    const jv *items = root ? json_get(root, "items") : NULL;
+    if (!items || items->t != J_ARR) { json_free(root); return; }
+    for (size_t g = 0; g < RV.nisl; g++) {
+        const char *k = island_key(g);
+        for (size_t i = 0; i < items->n; i++) {
+            const jv *it = items->items[i]; const char *ik = json_gets(it, "key", NULL);
+            if (!ik || strcmp(ik, k)) continue;
+            const char *d = json_gets(it, "decision", NULL);
+            RV.decision[g] = d && !strcmp(d, "accepted") ? 1 : d && !strcmp(d, "rejected") ? 2 : 0;
+            const char *c = json_gets(it, "custom", NULL); if (c) RV.custom[g] = xstrdup(c);
+            const jv *ed = json_get(it, "edits");
+            for (size_t q = 0; ed && q < ed->n && q < RV.isl[g].nidx; q++) {
+                edit_item *e = &RV.edits[RV.isl[g].idx[q]]; const char *rp = json_gets(ed->items[q], "replace", NULL), *wy = json_gets(ed->items[q], "why", NULL);
+                if (rp && strcmp(rp, e->replace)) { free(e->replace); e->replace = xstrdup(rp); }
+                if (wy && strcmp(wy, e->why)) { free(e->why); e->why = xstrdup(wy); }
+            }
+            const jv *th = json_get(it, "thread");
+            for (size_t q = 0; th && q < th->n; q++) {
+                const char *fr = json_gets(th->items[q], "from", NULL), *tx = json_gets(th->items[q], "text", NULL); if (!tx) continue;
+                rv_thread *t = &RV.thr[g]; t->m = xrealloc(t->m, (t->n + 1) * sizeof *t->m);
+                t->m[t->n].from = fr && !strcmp(fr, "assistant"); t->m[t->n].t = (time_t)json_getnum(th->items[q], "t", 0); t->m[t->n].text = xstrdup(tx); t->n++;
+                if (!t->m[t->n - 1].from) RV.comments++;
+            }
+            break;
+        }
+    }
+    json_free(root);
+    island *ni; size_t nn = edits_islands(RV.base, RV.baselen, RV.edits, RV.nedits, &ni);   /* replacements from earlier replies change the shown text */
+    if (nn == RV.nisl) { islands_free(RV.isl, RV.nisl); RV.isl = ni; } else islands_free(ni, nn);
+}
+
 /* propose: a program (not the model) hands over its own list of edits; they are checked and shown in the review exactly as the model's are */
 static void propose_command(const jv *v, sb_t *r) {
     if (!H.path) { put_result(r, "no file: the text was not opened from a file, so there is nothing to write the accepted changes to"); return; }
@@ -814,7 +881,9 @@ static void propose_command(const jv *v, sb_t *r) {
     sb_free(&annjson);
     if (err) { edits_free(e, n); rv_clear(); put_result(r, err); return; }
     RV.started = now_monotonic();
+    const char *sp = json_gets(v, "state", NULL); if (sp && *sp) RV.state_path = xstrdup(sp);
     rv_ready(e, n);
+    rv_resume(); rv_save(0);
     size_t ok = 0; for (size_t i = 0; i < RV.nedits; i++) if (RV.edits[i].ok) ok++;
     sb_printf(r, "{\"ok\":true,\"edits\":%zu,\"usable\":%zu,\"changes\":%zu}", RV.nedits, ok, RV.nisl);
 }
@@ -952,6 +1021,7 @@ static void review_finish(sb_t *r) {
         }
     }
     store_add_review(H.path, RV.backend, getenv("WINLESS_MODEL"), RV.scope, done_ids.s, acc, rej, pend, written, commit[0] ? commit : NULL, note);
+    rv_save(1);                                                   /* the record of what was decided stays beside the proposals */
     sb_printf(r, "{\"ok\":true,\"accepted\":%ld,\"rejected\":%ld,\"pending\":%ld,\"changed\":%s,\"written\":%s,\"commit\":", acc, rej, pend, changed ? "true" : "false", written ? "true" : "false");
     if (commit[0]) json_put_string(r, commit, strlen(commit)); else sb_puts(r, "null");
     sb_puts(r, ",\"note\":"); json_put_string(r, note, strlen(note)); sb_putc(r, '}');
@@ -968,7 +1038,7 @@ static void review_command(const jv *v, sb_t *r) {
     if (!strcmp(act, "cancel")) { job_kill(); rv_clear(); tell_pages_review(); put_result(r, NULL); return; }
     if (RV.state != RV_READY) { put_result(r, RV.state == RV_RUNNING ? "the model is still working" : "there is no review"); return; }
     if (!strcmp(act, "finish")) { review_finish(r); return; }
-    if (!strcmp(act, "accept-all") || !strcmp(act, "reject-all")) { for (size_t g = 0; g < RV.nisl; g++) RV.decision[g] = act[0] == 'a' ? 1 : 2; tell_pages_review(); put_result(r, NULL); return; }
+    if (!strcmp(act, "accept-all") || !strcmp(act, "reject-all")) { for (size_t g = 0; g < RV.nisl; g++) RV.decision[g] = act[0] == 'a' ? 1 : 2; rv_save(0); tell_pages_review(); put_result(r, NULL); return; }
     if (n < 1 || (size_t)n > RV.nisl) { put_result(r, "no such change"); return; }
     size_t g = (size_t)n - 1;
     if (!strcmp(act, "accept")) RV.decision[g] = 1;
@@ -1003,6 +1073,7 @@ static void review_command(const jv *v, sb_t *r) {
         const char *t = json_gets(v, "text", NULL); if (!t) { put_result(r, "no text given"); return; }
         free(RV.custom[g]); RV.custom[g] = xstrdup(t);
     } else { put_result(r, "unknown review action"); return; }
+    rv_save(0);
     tell_pages_review();
     put_result(r, NULL);
 }

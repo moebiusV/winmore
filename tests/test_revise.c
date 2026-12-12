@@ -389,6 +389,30 @@ static void t_proposals_from_a_program_and_a_discussion(void) {
     char *t = content_text(); CHECK_STR(t, "The very fine day began.\n\nSecond line is fine.\nThird has poor words.\n"); free(t);
 }
 
+/* The decisions and the discussion are kept beside the proposals as they are made, so a review can be closed and resumed, and what was decided is a record. */
+static void t_a_proposal_review_resumes_where_it_stopped(void) {
+    start_server();
+    open_doc("rvq.txt", DOC);
+    const char *props = "{\"edits\":[{\"id\":\"a1\",\"find\":\"very good\",\"replace\":\"good\",\"why\":\"filler\"},"
+                        "{\"id\":\"a2\",\"find\":\"quite poor\",\"replace\":\"poor\",\"why\":\"tighter\"}]}";
+    char *pf = tmp_write("props2.json", props, strlen(props));
+    char sf[900]; snprintf(sf, sizeof sf, "%.*s.state.json", (int)(strlen(pf) - 5), pf);
+    expect_ok(CLI("propose", pf));
+    expect_ok(CLI("review", "comment", "1", "hold on, why?")); expect_ok(CLI("review", "accept", "2"));
+    size_t n; char *saved = read_file(sf, &n); CHECK(saved != NULL); CHECK_CONTAINS(saved, "hold on, why?"); CHECK_CONTAINS(saved, "\"key\":\"a2\",\"decision\":\"accepted\""); free(saved);
+    expect_ok(CLI("review", "cancel"));                                          /* the window's review is gone; the file is not */
+    expect_ok(CLI("propose", pf));
+    jv *st = review_status(); const jv *i1 = json_get(st, "islands")->items[0], *i2 = json_get(st, "islands")->items[1];
+    CHECK_STR(json_gets(i2, "decision", NULL), "accepted"); CHECK_STR(json_gets(i1, "decision", NULL), "pending");
+    CHECK_INT(json_get(i1, "thread")->n, 1); CHECK_INT(json_getnum(st, "awaiting", 0), 1); CHECK_INT(json_getnum(st, "comments", 0), 1); json_free(st);
+    expect_ok(CLI("review", "reply", "1", "--say", "ok, keeping it", "--replace", "very good indeed"));
+    expect_ok(CLI("review", "cancel")); expect_ok(CLI("propose", pf));
+    st = review_status(); CHECK_STR(json_gets(json_get(st, "islands")->items[0], "new", NULL), "The very good indeed day began."); json_free(st);
+    expect_ok(CLI("review", "accept", "1"));
+    run_t fin = CLI("review", "finish"); CHECK_INT(fin.code, 0); free(fin.out);
+    saved = read_file(sf, &n); CHECK_CONTAINS(saved, "\"finished\":true"); CHECK_CONTAINS(saved, "ok, keeping it"); free(saved);
+}
+
 int main(void) {
     testlib_init();
     snprintf(fake_dir, sizeof fake_dir, "%s/fake", tmp_dir()); mkdir(fake_dir, 0755);
@@ -417,6 +441,7 @@ int main(void) {
         { "the_author_can_use_their_own_wording", t_the_author_can_use_their_own_wording, 0 },
         { "the_claude_backend_command_line", t_the_claude_backend_command_line, 0 },
         { "proposals_from_a_program_and_a_discussion", t_proposals_from_a_program_and_a_discussion, 0 },
+        { "a_proposal_review_resumes_where_it_stopped", t_a_proposal_review_resumes_where_it_stopped, 0 },
     };
     return run_tests(tests, sizeof tests / sizeof *tests) ? 1 : 0;
 }
