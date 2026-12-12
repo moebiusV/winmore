@@ -1,6 +1,7 @@
 /* client.c -- the winmore command line: talks to the server, starts it on demand, opens the window.
  * Copyright (C) 2026 David Walther.  GPL-3.0-or-later. */
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700                  /* realpath: newer glibc declares it only with this (or _DEFAULT_SOURCE) when built with -std=c11 */
 #include "winmore.h"
 #include <arpa/inet.h>
 #include <errno.h>
