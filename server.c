@@ -558,6 +558,8 @@ typedef struct {
 static job_t g_job;
 
 enum { RV_NONE, RV_RUNNING, RV_READY, RV_ERROR };
+typedef struct { int from; time_t t; char *text; } rv_msg;      /* one line of a discussion; from: 0 the author, 1 the assistant */
+typedef struct { rv_msg *m; size_t n; } rv_thread;
 static struct {
     int state; char *error, *raw;
     char *base; size_t baselen; int base_dirty;                   /* the text the model was asked about, and whether it had unsaved edits */
@@ -566,6 +568,8 @@ static struct {
     keep_span *keep; size_t nkeep;
     long *ann; size_t nann;                                       /* the notes this revision answers */
     char scope[24], backend[16]; double started;
+    int layout;                                                   /* 0: the model's review, changes shown in place; 1: a program's proposals, in the pane layout */
+    rv_thread *thr; long comments;                                /* a discussion per change; how many comments the author has made in all */
 } RV;
 static char g_backend[16];                                        /* set with the `backend` command; else $WINLESS_BACKEND; else claude */
 
@@ -573,6 +577,8 @@ static void rv_clear(void) {
     free(RV.error); free(RV.raw); free(RV.base);
     edits_free(RV.edits, RV.nedits); islands_free(RV.isl, RV.nisl);
     if (RV.custom) for (size_t i = 0; i < RV.nisl; i++) free(RV.custom[i]);
+    if (RV.thr) for (size_t i = 0; i < RV.nisl; i++) { for (size_t k = 0; k < RV.thr[i].n; k++) free(RV.thr[i].m[k].text); free(RV.thr[i].m); }
+    free(RV.thr);
     free(RV.custom); free(RV.decision); free(RV.keep); free(RV.ann);
     memset(&RV, 0, sizeof RV);
 }
@@ -620,6 +626,18 @@ static const char *job_start(char *const argv[], const char *input, size_t inlen
 
 static void rv_fail(const char *msg) { free(RV.error); RV.error = xstrdup(msg); RV.state = RV_ERROR; tell_pages_review(); }
 
+/* A list of edits is in hand (from the model, or from a program): check them against the text, group them, and open the review. */
+static void rv_ready(edit_item *e, size_t n) {
+    edits_verify(RV.base, RV.baselen, e, n, RV.keep, RV.nkeep);
+    RV.edits = e; RV.nedits = n;
+    RV.nisl = edits_islands(RV.base, RV.baselen, e, n, &RV.isl);
+    size_t m = RV.nisl ? RV.nisl : 1;
+    RV.decision = xmalloc(m * sizeof *RV.decision); memset(RV.decision, 0, m * sizeof *RV.decision);
+    RV.custom = xmalloc(m * sizeof *RV.custom); memset(RV.custom, 0, m * sizeof *RV.custom);
+    RV.thr = xmalloc(m * sizeof *RV.thr); memset(RV.thr, 0, m * sizeof *RV.thr);
+    RV.state = RV_READY; tell_pages_review();
+}
+
 /* The model has finished (or failed): turn its reply into a review. */
 static void rv_job_done(int status, int timed_out, const sb_t *out, const sb_t *err) {
     if (RV.state != RV_RUNNING) return;
@@ -636,12 +654,7 @@ static void rv_job_done(int status, int timed_out, const sb_t *out, const sb_t *
         RV.raw = xstrndup(out->s, out->len < 4000 ? out->len : 4000);
         snprintf(msg, sizeof msg, "the model's reply could not be used: %s", perr); rv_fail(msg); return;
     }
-    edits_verify(RV.base, RV.baselen, e, n, RV.keep, RV.nkeep);
-    RV.edits = e; RV.nedits = n;
-    RV.nisl = edits_islands(RV.base, RV.baselen, e, n, &RV.isl);
-    RV.decision = xmalloc((RV.nisl ? RV.nisl : 1) * sizeof *RV.decision); memset(RV.decision, 0, (RV.nisl ? RV.nisl : 1) * sizeof *RV.decision);
-    RV.custom = xmalloc((RV.nisl ? RV.nisl : 1) * sizeof *RV.custom); memset(RV.custom, 0, (RV.nisl ? RV.nisl : 1) * sizeof *RV.custom);
-    RV.state = RV_READY; tell_pages_review();
+    rv_ready(e, n);
 }
 
 /* Called between requests: feed the model its input, collect its output, notice when it is done or late. */
@@ -783,6 +796,29 @@ static void revise_command(const jv *v, sb_t *r) {
     sb_printf(r, "{\"ok\":true,\"started\":true,\"notes\":%zu,\"backend\":\"%s\"}", RV.nann, RV.backend);
 }
 
+/* propose: a program (not the model) hands over its own list of edits; they are checked and shown in the review exactly as the model's are */
+static void propose_command(const jv *v, sb_t *r) {
+    if (!H.path) { put_result(r, "no file: the text was not opened from a file, so there is nothing to write the accepted changes to"); return; }
+    if (g_job.active || RV.state == RV_RUNNING) { put_result(r, "a revision is already running"); return; }
+    if (RV.state == RV_READY) { put_result(r, "there is a review waiting: finish it or cancel it first"); return; }
+    size_t jl = 0; const char *js = json_gets(v, "json", &jl);
+    if (!js || !jl) { put_result(r, "no proposals given"); return; }
+    edit_item *e; size_t n;
+    const char *perr = edits_parse(js, jl, &e, &n);
+    if (perr) { put_result(r, perr); return; }
+    rv_clear();
+    RV.base = xstrndup(H.text, H.textlen); RV.baselen = H.textlen; RV.base_dirty = is_dirty();
+    snprintf(RV.backend, sizeof RV.backend, "program"); snprintf(RV.scope, sizeof RV.scope, "proposals"); RV.layout = 1;
+    sb_t annjson; sb_init(&annjson);
+    const char *err = rv_collect(v, &annjson);                    /* the keep marks, and the open notes the edits may answer */
+    sb_free(&annjson);
+    if (err) { edits_free(e, n); rv_clear(); put_result(r, err); return; }
+    RV.started = now_monotonic();
+    rv_ready(e, n);
+    size_t ok = 0; for (size_t i = 0; i < RV.nedits; i++) if (RV.edits[i].ok) ok++;
+    sb_printf(r, "{\"ok\":true,\"edits\":%zu,\"usable\":%zu,\"changes\":%zu}", RV.nedits, ok, RV.nisl);
+}
+
 /* ---- the review ---- */
 static const char *decision_name(int d) { return d == 1 ? "accepted" : d == 2 ? "rejected" : "pending"; }
 static void rv_counts(long *a, long *rj, long *p) {
@@ -801,6 +837,8 @@ static void review_status_json(sb_t *r) {
     sb_puts(r, ",\"error\":"); if (RV.error) json_put_string(r, RV.error, strlen(RV.error)); else sb_puts(r, "null");
     sb_puts(r, ",\"raw\":"); if (RV.raw) json_put_string(r, RV.raw, strlen(RV.raw)); else sb_puts(r, "null");
     long a, rj, p; rv_counts(&a, &rj, &p);
+    long awaiting = 0; for (size_t g = 0; RV.thr && g < RV.nisl; g++) if (RV.thr[g].n && RV.thr[g].m[RV.thr[g].n - 1].from == 0) awaiting++;
+    sb_printf(r, ",\"layout\":\"%s\",\"comments\":%ld,\"awaiting\":%ld", RV.layout ? "pane" : "inplace", RV.comments, awaiting);
     sb_printf(r, ",\"notes\":%zu,\"accepted\":%ld,\"rejected\":%ld,\"pending\":%ld,\"islands\":[", RV.nann, a, rj, p);
     for (size_t g = 0; g < RV.nisl; g++) {
         const island *is = &RV.isl[g];
@@ -808,6 +846,16 @@ static void review_status_json(sb_t *r) {
         sb_printf(r, "{\"n\":%zu,\"r1\":%ld,\"r2\":%ld,\"decision\":\"%s\",\"custom\":%s,\"old\":", g + 1, is->r1, is->r2, decision_name(RV.decision[g]), RV.custom[g] ? "true" : "false");
         json_put_string(r, is->old_text, strlen(is->old_text));
         const char *nt = RV.custom[g] ? RV.custom[g] : is->new_text; sb_puts(r, ",\"new\":"); json_put_string(r, nt, strlen(nt));
+        const edit_item *e0 = &RV.edits[is->idx[0]];
+        sb_puts(r, ",\"id\":"); if (e0->id) json_put_string(r, e0->id, strlen(e0->id)); else sb_puts(r, "null");
+        sb_puts(r, ",\"category\":"); if (e0->category) json_put_string(r, e0->category, strlen(e0->category)); else sb_puts(r, "null");
+        sb_puts(r, ",\"source\":"); if (e0->source) json_put_string(r, e0->source, strlen(e0->source)); else sb_puts(r, "null");
+        sb_printf(r, ",\"awaiting\":%s,\"thread\":[", RV.thr[g].n && RV.thr[g].m[RV.thr[g].n - 1].from == 0 ? "true" : "false");
+        for (size_t q = 0; q < RV.thr[g].n; q++) {
+            const rv_msg *mm = &RV.thr[g].m[q];
+            sb_printf(r, "%s{\"from\":\"%s\",\"t\":%ld,\"text\":", q ? "," : "", mm->from ? "assistant" : "author", (long)mm->t); json_put_string(r, mm->text, strlen(mm->text)); sb_putc(r, '}');
+        }
+        sb_putc(r, ']');
         sb_puts(r, ",\"edits\":[");
         for (size_t k = 0; k < is->nidx; k++) {
             const edit_item *e = &RV.edits[is->idx[k]];
@@ -924,7 +972,33 @@ static void review_command(const jv *v, sb_t *r) {
     if (n < 1 || (size_t)n > RV.nisl) { put_result(r, "no such change"); return; }
     size_t g = (size_t)n - 1;
     if (!strcmp(act, "accept")) RV.decision[g] = 1;
-    else if (!strcmp(act, "reject")) RV.decision[g] = 2;
+    else if (!strcmp(act, "reject") || !strcmp(act, "drop")) RV.decision[g] = 2;
+    else if (!strcmp(act, "undecide")) RV.decision[g] = 0;
+    else if (!strcmp(act, "comment") || !strcmp(act, "reply")) {   /* a line of the discussion about this change */
+        int from = act[0] == 'r';
+        const char *say = json_gets(v, "text", NULL), *rep = json_gets(v, "replace", NULL), *why = json_gets(v, "why", NULL);
+        if (!from && (!say || !*say)) { put_result(r, "no comment given"); return; }
+        if (from && !say && !rep && !why) { put_result(r, "a reply needs text, a replacement or a reason"); return; }
+        if (rep || why) {                                         /* the assistant changes its proposal: the author decides again */
+            size_t k = (size_t)json_getnum(v, "edit", 1);
+            if (k < 1 || k > RV.isl[g].nidx) { put_result(r, "no such edit in this change"); return; }
+            if (RV.isl[g].nidx > 1 && !json_get(v, "edit")) { put_result(r, "this change holds several edits: say which with edit K"); return; }
+            edit_item *e = &RV.edits[RV.isl[g].idx[k - 1]];
+            if (rep) { free(e->replace); e->replace = xstrdup(rep); }
+            if (why) { free(e->why); e->why = xstrdup(why); }
+            if (rep) {
+                island *ni; size_t nn = edits_islands(RV.base, RV.baselen, RV.edits, RV.nedits, &ni);
+                if (nn != RV.nisl) { islands_free(ni, nn); put_result(r, "that replacement would change how the edits group; propose it again as a new list"); return; }
+                islands_free(RV.isl, RV.nisl); RV.isl = ni;
+                free(RV.custom[g]); RV.custom[g] = NULL; RV.decision[g] = 0;
+            }
+        }
+        if (say && *say) {
+            rv_thread *t = &RV.thr[g]; t->m = xrealloc(t->m, (t->n + 1) * sizeof *t->m);
+            t->m[t->n].from = from; t->m[t->n].t = time(NULL); t->m[t->n].text = xstrdup(say); t->n++;
+            if (!from) RV.comments++;
+        }
+    }
     else if (!strcmp(act, "edit")) {                              /* the author's own wording for this change */
         const char *t = json_gets(v, "text", NULL); if (!t) { put_result(r, "no text given"); return; }
         free(RV.custom[g]); RV.custom[g] = xstrdup(t);
@@ -1095,6 +1169,8 @@ static void edit_command(const char *cmd, const jv *v, sb_t *r) {
         put_result(r, apply_edit((long)json_getnum(v, "r1", 0), (long)json_getnum(v, "c1", 0), (long)json_getnum(v, "r2", 0), (long)json_getnum(v, "c2", 0), tx, tl));
     } else if (!strcmp(cmd, "revise")) {
         revise_command(v, r);
+    } else if (!strcmp(cmd, "propose")) {
+        propose_command(v, r);
     } else if (!strcmp(cmd, "review")) {
         review_command(v, r);
     } else if (!strcmp(cmd, "backend")) {
@@ -1175,7 +1251,7 @@ static void h_cmd(conn *c, const char *body, size_t blen) {
         sb_putc(&res, '}'); json_free(v); respond_json(c, &res); return;
     }
     if (!strcmp(cmd, "edit") || !strcmp(cmd, "undo") || !strcmp(cmd, "redo") || !strcmp(cmd, "write") || !strcmp(cmd, "history") || !strcmp(cmd, "revert")
-        || !strcmp(cmd, "revise") || !strcmp(cmd, "review") || !strcmp(cmd, "backend") || !strcmp(cmd, "hook")
+        || !strcmp(cmd, "revise") || !strcmp(cmd, "propose") || !strcmp(cmd, "review") || !strcmp(cmd, "backend") || !strcmp(cmd, "hook")
         || !strcmp(cmd, "filter") || !strcmp(cmd, "annotate") || !strcmp(cmd, "annotations") || !strcmp(cmd, "unannotate")) {
         sb_t res; sb_init(&res); edit_command(cmd, v, &res); json_free(v); respond_json(c, &res); return;
     }

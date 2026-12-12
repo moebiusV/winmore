@@ -70,6 +70,7 @@ typedef struct {
     long annotation; int also;              /* the note this answers (0: none); also: an extra spot found for a slop mark */
     long extra[8]; int nextra;              /* more notes the same edit answers (when two notes touch the same or adjacent words) */
     char *find, *replace, *why;             /* replace the exact text `find` with `replace`, because `why` */
+    char *id, *category, *source;           /* optional, from a program's proposal: its own name for the edit, a kind, and where the fact comes from */
     int ok; size_t off, len; char *problem; /* after edits_verify: ok and the byte range found, or why it could not be applied */
 } edit_item;
 typedef struct { long id; size_t off, len; } keep_span;      /* text the author marked keep: no edit may touch it */

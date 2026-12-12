@@ -349,6 +349,46 @@ static void t_the_author_can_use_their_own_wording(void) {
     run_t bad = CLI("review", "accept", "9"); CHECK_INT(bad.code, 1); free(bad.out);
 }
 
+/* A program (not the model) hands over its own edits; the author comments on one, the program answers and changes its proposal, and the author decides. */
+static void t_proposals_from_a_program_and_a_discussion(void) {
+    start_server();
+    open_doc("rvp.txt", DOC);
+    rm_file("REQ");
+    const char *props = "{\"edits\":[{\"id\":\"p1\",\"category\":\"defect\",\"source\":\"[3]\",\"find\":\"very good\",\"replace\":\"good\",\"why\":\"filler\"},"
+                        "{\"id\":\"p2\",\"category\":\"cut\",\"find\":\"quite poor\",\"replace\":\"poor\",\"why\":\"tighter\"},"
+                        "{\"id\":\"p3\",\"find\":\"not in the text\",\"replace\":\"x\"}]}";
+    char *pf = tmp_write("props.json", props, strlen(props));
+    run_t r = CLI("propose", pf); CHECK_INT(r.code, 0); CHECK_CONTAINS(r.out, "3 edit(s), 2 usable, 2 change(s)"); free(r.out);
+    char *req = slurp("REQ"); CHECK_STR(req, ""); free(req);                      /* no model was asked */
+    run_t again = CLI("propose", pf); CHECK_INT(again.code, 1); free(again.out);  /* a review is already open */
+
+    jv *st = review_status();
+    CHECK_STR(json_gets(st, "state", NULL), "ready"); CHECK_STR(json_gets(st, "layout", NULL), "pane"); CHECK_STR(json_gets(st, "backend", NULL), "program");
+    CHECK_INT(json_get(st, "islands")->n, 2); CHECK_INT(json_get(st, "problems")->n, 1); CHECK_INT(json_getnum(st, "awaiting", 0), 0);
+    const jv *i1 = json_get(st, "islands")->items[0];
+    CHECK_STR(json_gets(i1, "id", NULL), "p1"); CHECK_STR(json_gets(i1, "category", NULL), "defect"); CHECK_STR(json_gets(i1, "source", NULL), "[3]");
+    json_free(st);
+
+    run_t w = CLI("review", "wait", "--timeout", "1"); CHECK_INT(w.code, 3); free(w.out);       /* nothing to answer yet: it times out */
+    expect_ok(CLI("review", "comment", "1", "why is this filler?"));
+    st = review_status(); CHECK_INT(json_getnum(st, "awaiting", 0), 1); CHECK_INT(json_getnum(st, "comments", 0), 1);
+    const jv *th = json_get(json_get(st, "islands")->items[0], "thread");
+    CHECK_INT(th->n, 1); CHECK_STR(json_gets(th->items[0], "from", NULL), "author"); CHECK_STR(json_gets(th->items[0], "text", NULL), "why is this filler?"); json_free(st);
+    w = CLI("review", "wait", "--timeout", "5"); CHECK_INT(w.code, 0); CHECK_CONTAINS(w.out, "change 1 (p1): why is this filler?"); free(w.out);
+
+    expect_ok(CLI("review", "reply", "1", "--say", "fair; I will keep the adjective", "--replace", "very fine"));
+    st = review_status(); const jv *j1 = json_get(st, "islands")->items[0];
+    CHECK_INT(json_getnum(st, "awaiting", 0), 0); CHECK_STR(json_gets(j1, "new", NULL), "The very fine day began."); CHECK_STR(json_gets(j1, "decision", NULL), "pending");
+    CHECK_INT(json_get(j1, "thread")->n, 2); CHECK_STR(json_gets(json_get(j1, "thread")->items[1], "from", NULL), "assistant"); json_free(st);
+    run_t bad = CLI("review", "reply", "9", "x"); CHECK_INT(bad.code, 1); free(bad.out);
+    run_t empty = CLI("review", "comment", "1", ""); CHECK_INT(empty.code, 1); free(empty.out);
+
+    expect_ok(CLI("review", "accept", "1")); expect_ok(CLI("review", "drop", "2"));
+    expect_ok(CLI("review", "undecide", "2")); expect_ok(CLI("review", "accept", "2"));
+    run_t fin = CLI("review", "finish"); CHECK_INT(fin.code, 0); CHECK_CONTAINS(fin.out, "accepted 2"); free(fin.out);
+    char *t = content_text(); CHECK_STR(t, "The very fine day began.\n\nSecond line is fine.\nThird has poor words.\n"); free(t);
+}
+
 int main(void) {
     testlib_init();
     snprintf(fake_dir, sizeof fake_dir, "%s/fake", tmp_dir()); mkdir(fake_dir, 0755);
@@ -376,6 +416,7 @@ int main(void) {
         { "text_that_changed_while_the_model_worked", t_text_that_changed_while_the_model_worked, 0 },
         { "the_author_can_use_their_own_wording", t_the_author_can_use_their_own_wording, 0 },
         { "the_claude_backend_command_line", t_the_claude_backend_command_line, 0 },
+        { "proposals_from_a_program_and_a_discussion", t_proposals_from_a_program_and_a_discussion, 0 },
     };
     return run_tests(tests, sizeof tests / sizeof *tests) ? 1 : 0;
 }

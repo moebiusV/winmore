@@ -258,6 +258,7 @@ static void usage(FILE *f) {
           "  goto LINE|N%|top|bottom      scroll [-p] N      search [-b] PATTERN   next  prev  clear\n"
           "  mark A[-B] [COLOR]  unmark   hl PATTERN [COLOR]  unhl   key KEY...   flash TEXT\n"
           "  config [--theme T] [--font F] [--size N] [--numbers|--no-numbers] [--wrap|--chop] [--markdown|--no-markdown]\n"
+          "  propose FILE.json    review wait|comment N TEXT|reply N [TEXT] [--replace T] [--why T]|drop N|undecide N     (my own edit list as a review)\n"
           "  status [--json] [--text]     wait [--timeout S]     window [--windowed]   close\n"
           "  history | revert [N]    (every write keeps the old file; revert puts one back)\n"
           "  annotate [--kind K] R1 C1 R2 C2 [NOTE] | --file    annotations [--all]    unannotate [--restore] ID\n"
@@ -758,8 +759,62 @@ static int cmd_revise(int port, int argc, char **argv) {
     }
 }
 /* review status | accept N | reject N | accept-all | reject-all | edit N TEXT | finish | cancel */
+/* propose FILE.json: hand the open window my own list of edits ({"edits":[{find, replace, why, id?, category?, source?, annotation?}]}); they open as a review */
+static int cmd_propose(int port, int argc, char **argv) {
+    if (argc != 1) { fprintf(stderr, "usage: winless propose FILE.json|-\n"); return 2; }
+    sb_t in; sb_init(&in);
+    FILE *f = !strcmp(argv[0], "-") ? stdin : fopen(argv[0], "r");
+    if (!f) { fprintf(stderr, "winless propose: cannot read %s\n", argv[0]); return 1; }
+    char buf[8192]; size_t k; while ((k = fread(buf, 1, sizeof buf, f)) > 0) sb_put(&in, buf, k);
+    if (f != stdin) fclose(f);
+    sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"propose\""); jkey(&b, "json"); json_put_string(&b, in.s, in.len); sb_putc(&b, '}'); sb_free(&in);
+    jv *j = ask(port, &b, "propose"); if (!j) return 1;
+    printf("%.0f edit(s), %.0f usable, %.0f change(s) to review\n", json_getnum(j, "edits", 0), json_getnum(j, "usable", 0), json_getnum(j, "changes", 0));
+    json_free(j);
+    return 0;
+}
+static void print_awaiting(const jv *j, int json) {          /* the changes the author has commented on and I have not answered */
+    const jv *isl = json_get(j, "islands");
+    for (size_t i = 0; isl && i < isl->n; i++) {
+        const jv *it = isl->items[i]; if (!json_getbool(it, "awaiting", 0)) continue;
+        const jv *th = json_get(it, "thread"); if (!th || !th->n) continue;
+        const jv *last = th->items[th->n - 1];
+        if (json) printf("{\"n\":%.0f,\"id\":\"%s\",\"comment\":\"%s\"}\n", json_getnum(it, "n", 0), json_gets(it, "id", NULL) ? json_gets(it, "id", NULL) : "", json_gets(last, "text", NULL));
+        else printf("change %.0f%s%s%s: %s\n", json_getnum(it, "n", 0), json_gets(it, "id", NULL) ? " (" : "", json_gets(it, "id", NULL) ? json_gets(it, "id", NULL) : "", json_gets(it, "id", NULL) ? ")" : "", json_gets(last, "text", NULL));
+    }
+}
 static int cmd_review(int port, int argc, char **argv) {
     const char *act = argc > 0 ? argv[0] : "status"; long n = 0; const char *text = NULL;
+    if (!strcmp(act, "wait")) {                                    /* wait [--json] [--timeout S]: until the author has a comment I have not answered, or the review ends */
+        int json = 0; double tmo = 0;
+        for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--json")) json = 1; else if (!strcmp(argv[i], "--timeout") && i + 1 < argc) tmo = atof(argv[++i]); else { fprintf(stderr, "usage: winless review wait [--json] [--timeout S]\n"); return 2; } }
+        double t0 = now_monotonic();
+        for (;;) {
+            jv *s = review_call(port, "status", 0, NULL); if (!s) return 1;
+            const char *state = json_gets(s, "state", NULL);
+            if (!state || strcmp(state, "ready")) { printf("%s\n", json ? "{\"state\":\"ended\"}" : "the review has ended"); json_free(s); return 0; }
+            if (json_getnum(s, "awaiting", 0) > 0) { print_awaiting(s, json); json_free(s); return 0; }
+            json_free(s);
+            if (tmo > 0 && now_monotonic() - t0 > tmo) return 3;
+            msleep(300);
+        }
+    }
+    if (!strcmp(act, "comment") || !strcmp(act, "reply")) {        /* comment N TEXT | reply N [--say T] [--replace T] [--why T] [--edit K] */
+        if (argc < 3 || !is_num(argv[1])) { fprintf(stderr, "usage: winless review comment N TEXT | reply N [TEXT] [--replace T] [--why T] [--edit K]\n"); return 2; }
+        sb_t b; sb_init(&b); sb_puts(&b, "{\"cmd\":\"review\""); jopt(&b, "action", act); jkey(&b, "n"); json_put_number(&b, atof(argv[1]));
+        for (int i = 2; i < argc; i++) {
+            if (!strcmp(argv[i], "--replace") && i + 1 < argc) jopt(&b, "replace", argv[++i]);
+            else if (!strcmp(argv[i], "--why") && i + 1 < argc) jopt(&b, "why", argv[++i]);
+            else if (!strcmp(argv[i], "--edit") && i + 1 < argc) { jkey(&b, "edit"); json_put_number(&b, atof(argv[++i])); }
+            else if (!strcmp(argv[i], "--say") && i + 1 < argc) jopt(&b, "text", argv[++i]);
+            else if (argv[i][0] != '-') jopt(&b, "text", argv[i]);
+            else { sb_free(&b); fprintf(stderr, "winless review: unknown argument %s\n", argv[i]); return 2; }
+        }
+        sb_putc(&b, '}');
+        jv *j = ask(port, &b, "review"); if (!j) return 1; json_free(j);
+        return 0;
+    }
+    if (!strcmp(act, "drop") || !strcmp(act, "undecide")) { if (argc < 2 || !is_num(argv[1])) { fprintf(stderr, "usage: winless review drop N | undecide N\n"); return 2; } n = atol(argv[1]); jv *j = review_call(port, act, n, NULL); if (!j) return 1; json_free(j); return 0; }
     if (!strcmp(act, "accept") || !strcmp(act, "reject") || !strcmp(act, "edit")) {
         if (argc < 2 || !is_num(argv[1]) || (!strcmp(act, "edit") && argc < 3)) { fprintf(stderr, "usage: winless review accept N | reject N | edit N TEXT\n"); return 2; }
         n = atol(argv[1]); if (argc > 2) text = argv[2];
@@ -883,6 +938,7 @@ int client_main(int port, int explicit_port, int argc, char **argv) {
     if (!strcmp(cmd, "status")) return cmd_status(port, ac, av);
     if (!strcmp(cmd, "history")) return cmd_history(port);
     if (!strcmp(cmd, "revise")) return cmd_revise(port, ac, av);
+    if (!strcmp(cmd, "propose")) return cmd_propose(port, ac, av);
     if (!strcmp(cmd, "review")) return cmd_review(port, ac, av);
     if (!strcmp(cmd, "backend")) return cmd_backend(port, ac, av);
     if (!strcmp(cmd, "annotate")) return cmd_annotate(port, ac, av);
