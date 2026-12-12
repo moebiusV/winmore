@@ -661,7 +661,7 @@ function hscroll(dir) {
 }
 
 /* ---------- movement ---------- */
-/* Scrolling is by screen rows, as in less: a logical line that wraps over several rows is walked through row by row.
+/* Scrolling is by screen rows, as in more: a logical line that wraps over several rows is walked through row by row.
    The position is (S.top = logical line, S.off = pixels scrolled into it). */
 function vh() { return view.clientHeight - 4; }
 function rowH() {                    // height of one screen row of text
@@ -1698,7 +1698,7 @@ function toggleTheme(v) { const light = v === undefined ? !document.documentElem
 function setFont(family, size) { S.off = 0; const r = document.documentElement.style; if (family) r.setProperty("--font", family); if (size) r.setProperty("--size", size + "px"); render(); }
 function quit() { try { navigator.sendBeacon("/event", JSON.stringify({ type: "quit" })); } catch (e) { post({ type: "quit" }); } closedSent = true;   // a beacon survives the window closing; an ordinary request would be cancelled
    try { window.close(); } catch (e) {} setTimeout(() => { if (!window.closed) { document.body.innerHTML = '<div style="padding:30px;font:18px system-ui;color:#999">winmore closed. You can close this window.</div>'; } }, 300); }
-const HELP = `<h3>winmore &mdash; keys (vim, with less for scrolling)</h3><table>
+const HELP = `<h3>winmore &mdash; keys (vim, with more for scrolling)</h3><table>
 <tr><td><b>h j k l</b> &larr;&darr;&uarr;&rarr;</td><td>move the cursor (j and k by screen row); the cursor is always shown as a block</td></tr>
 <tr><td><b>w b e</b> / <b>0 $</b> / <b>( )</b> / <b>{ }</b> / <b>gg G</b></td><td>word / line / sentence / paragraph (a line) / file motions</td></tr>
 <tr><td><b>Space</b> PgDn / PgUp</td><td>page down / up (the cursor follows); <b>Ctrl-f Ctrl-b</b> page, <b>Ctrl-d Ctrl-u</b> half page, <b>Ctrl-e Ctrl-y</b> line</td></tr>

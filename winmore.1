@@ -1,6 +1,6 @@
 .TH WINMORE 1 "November 2026" "winmore 0.2.0" "User Commands"
 .SH NAME
-winmore \- a window on the person's screen: a less-style viewer, a mail-style folder browser, an annotator, and a question form; drivable from the shell
+winmore \- a window on the person's screen: a more-style viewer, a mail-style folder browser, an annotator, and a question form; drivable from the shell
 .SH SYNOPSIS
 .B winmore
 [\fB\-\-port\fR \fIN\fR]
@@ -11,7 +11,7 @@ winmore \- a window on the person's screen: a less-style viewer, a mail-style fo
 .SH DESCRIPTION
 .B winmore
 shows a text file in a chromeless browser window (full screen by default) with the keys of
-.BR less (1),
+.BR more (1),
 and lets scripts drive it. Under WSL the window opens on the Windows desktop (Microsoft Edge or Chrome).
 A small built-in HTTP server (one thread, started on demand; default port 8777); the viewer page receives commands
 from it over Server-Sent Events and posts its state and key presses back, so a program can also read where the
@@ -467,6 +467,6 @@ Server log.
 A running server: its process id, and its secret (mode 0600; every request but /ping must carry it).
 .SH SEE ALSO
 .BR sshw (1),
-.BR less (1)
+.BR more (1)
 .SH AUTHOR
 David Walther.
