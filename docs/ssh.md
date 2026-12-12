@@ -1,3 +1,7 @@
+---
+title: winmore over ssh
+---
+
 # Using winmore over ssh
 
 The full guide to `sshw`, which gives a shell on another machine whose `winmore open` shows its window on your desktop.  The manual page is sshw(1).

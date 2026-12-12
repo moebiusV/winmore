@@ -2,132 +2,160 @@
 
 # winmore
 
-*a "more" in a window of its own, for reading, marking up, and arguing about text, with the modes of vi*
+*less is more.  but also, more is more.*
 
-**A small window that shows a text file, and a command line that drives it.**<br>
-The window is chromeless and **keyboard driven**: the cursor and the modes of **vi** on top of the paging of **more**. A script, a shell or an AI assistant can drive it, mark it, ask the person reading questions, and put changes in front of them one at a time to accept, drop or argue with. It works the same across **ssh**, with the file and the model on the server and the window on your desktop.
+**A window for reading, marking up and arguing about text, with the keys of `more` and the modes of `vi`.**<br>
+The window is small, chromeless and **keyboard driven**: the paging of **more**, the cursor and modes of **vi**, and a command line so that a script, a shell or an AI assistant can drive it. It can show you a file, ask you questions, and lay a list of proposed changes in front of you one at a time to accept, drop or argue with. It works the same over **ssh**: the file and the model stay on the server, the window opens on your desktop.
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3%2B-blue.svg)](COPYING)
 ![Window](https://img.shields.io/badge/window-Chrome%20%7C%20Edge%20%7C%20any%20Chromium-0078d4)
 ![Host](https://img.shields.io/badge/host-Linux%20%7C%20WSL2-orange)
 
+<img src="docs/img/review.png" alt="winmore reviewing three proposed changes: the changes are underlined in blue in the text, and the pane below shows the replacement, with the changed words picked out, and why" width="700">
+
 </div>
 
-winmore was called winless until December 2026. It is **one small C program** (a C compiler, `make`, and `libsqlite3` are all it needs) and one page of plain HTML and JavaScript.
+winmore (called winless until December 2026) is **three small pieces**:
 
 | | what it is | where it runs |
 |---|---|---|
-| **`winmore`** | the server and the command line: holds the text, the undo, the notes; one server per window | wherever the file is: your machine, or a host over ssh |
-| **`viewer.html`** | the page: draws the text, takes the keys | a chromeless browser window on your desktop (under WSL, on the Windows desktop) |
+| **`winmore`** | the server and the command line: holds the text, the undo, the notes; one server per window | wherever the file is: this machine, or a host over ssh |
+| **`viewer.html`** | the page: draws the text and takes the keys; plain HTML and JavaScript | a chromeless browser window on your desktop (under WSL, on the Windows desktop) |
 | **`sshw`** | `ssh` that carries the window home: a shell on a host whose `winmore open` shows its window on your desktop | your desktop |
 
 <p align="center"><img src="docs/img/architecture.svg" alt="a shell, script or assistant sends commands to the winmore server, which talks to the window on the desktop; sshw carries the window home from a remote host" width="900"></p>
 
 ## What you get
 
-- **Read**: the keys of more (Space, `b`, `/` and `?` with smart-case regex, `n` and `N`, `F1` for help) and a vi cursor (`h j k l w b e 0 $ gg G`, counts) that is always drawn as a block. Rendered markdown with `-M`, line numbers, chop or wrap, a dark and a light theme.
-- **Drive it from the shell**: `goto`, `search`, `mark` a range, `hl` a pattern, send `key` presses, read back `status` of where the person is reading, `wait` until they quit. Anything that can run a command can use it.
-- **Edit**: select with `v`, `V` or the mouse; `y d c p x`, `i a o`, `:s///`, `:%!filter`. Every edit is one undo step. `:w` writes atomically and refuses if the file changed on disk meanwhile, and **every write keeps the file it replaces**, so `winmore history` and `winmore revert` can put any earlier version back.
-- **Mark up**: in visual mode `a` adds a note in your own words and `s` marks slop; a note whose text is just `keep` says *leave this alone*. Notes live in a database beside the file, not in it.
-- **Revise**: `gr` asks a model to address your open notes; its proposals come back as changes you review. Or **hand it your own list**: `winmore propose edits.json` puts any program's proposed edits in front of the reader, each with a category, a reason and a source.
-- **Review like an editor**: the changes are underlined in blue in the untouched text, and a pane at the bottom shows the replacement and why. `Enter` accepts, `d` drops, `Space` comments, and the program that proposed it answers in the pane; accepted changes go in as one undo step, and are committed if the file was clean.
-- **Ask**: `winmore ask form.json --wait` puts a form (radio buttons, checkboxes, text, scales, notes, required questions, comment boxes) in front of the person and returns their answers as JSON.
-- **Lists and logs**: `--outline` and `--stream` show a list of threads or a log, narrowed and sorted like mutt, filled by a hook or by a loadable *source* (the chronicle archive is one).
-- **Over ssh**: `sshw HOST`, and then `winmore open notes.txt` on the host opens its window on *your* desktop. See [docs/ssh.md](docs/ssh.md).
+<table>
+<tr>
+<td width="50%"><img src="docs/img/review.png" alt="the review pane"><br>
+<sub><b>Review like an editor.</b> Proposed changes sit in the untouched text, underlined in blue; the pane shows the replacement with the changed words picked out, why, and a source. <kbd>Enter</kbd> accepts, <kbd>d</kbd> drops, <kbd>Space</kbd> comments, and the program that proposed it answers in the pane.</sub></td>
+<td width="50%"><img src="docs/img/form.png" alt="a question form"><br>
+<sub><b>Ask the person at the screen.</b> <code>winmore ask</code> puts a form in front of them (radio buttons, checkboxes, text, scales, a comment box on every question) and prints the answers as JSON. It is a vi-style window too: <kbd>j</kbd> <kbd>k</kbd> between questions, <kbd>Tab</kbd> into one, <kbd>Enter</kbd> to submit.</sub></td>
+</tr>
+</table>
+
+<details>
+<summary><b>Light theme</b> (<code>--theme light</code>): the same review, in daylight</summary>
+<br>
+<img src="docs/img/review-light.png" alt="the review in the light theme">
+</details>
+
+### Features
+
+- **Read**: the paging of more (<kbd>Space</kbd>, <kbd>b</kbd>, `/` and `?` with smart-case regular expressions, <kbd>n</kbd> and <kbd>N</kbd>, <kbd>F1</kbd> for help), a vi cursor (`h j k l w b e 0 $ gg G`, with counts), rendered markdown with `-M`, line numbers, chop or wrap, a dark and a light theme.
+- **Drive it from a script**: `goto`, `search`, `mark` a range, `hl` a pattern, send `key` presses, read `status` back, `wait` until the reader quits. Anything that can run a command can use it.
+- **Edit**: `v` `V` or the mouse to select; `y d c p x`, `i a o`, `:s///`, `:%!filter`. Every edit is one undo step. `:w` writes atomically, refuses if the file changed on disk, and **keeps the file it replaces**: `winmore history` and `winmore revert` put any earlier version back.
+- **Mark up**: in visual mode <kbd>a</kbd> adds a note in your own words and <kbd>s</kbd> marks slop; a note that says just `keep` means *leave this alone*. Notes live in a database beside the file, each with the text it was written against.
+- **Revise**: <kbd>gr</kbd> asks a model to address your notes, or `winmore propose edits.json` hands the window **your own list of changes**, each with a category, a reason and a source.
+- **A journal of every change** to the notes, written by the database itself and impossible for the program to edit; `winmore journal --verify` replays it and compares.
+- **Lists and logs**: `--outline` and `--stream` show a list of threads or a log, narrowed and sorted like mutt, filled by a hook or a loadable *source*.
+- **Lean**: one C program that needs only libc and SQLite, and a page of plain JavaScript.
 
 ### Six modes, one keyboard
 
-The bar always names the mode and ends with `F1 help`. `Esc` goes back to the mode the window is in; the rules for each are in [MODES.md](MODES.md).
+The bar always names the mode and ends with `F1 help`; [MODES.md](MODES.md) has the rules for each.
 
 | mode | what you are doing | how you get in |
 |---|---|---|
 | **NORMAL** | reading, moving, searching | the default |
-| **INSERT** | typing new text | `i a o`, or `c` after an operator; `Ctrl-Enter` applies, `Esc` cancels |
-| **VISUAL** | selecting text | `v` `V` or the mouse |
-| **ANNOTATE** | typing a note or a comment into the pane | `a` or `s` in visual mode; `Space` in a review. `Enter` saves, `Shift-Enter` is a new line, `Esc` discards |
-| **REVIEW** | accepting, dropping or discussing proposed changes | a review opens (`gr`, or `winmore propose`) |
+| **INSERT** | typing text into the file | `i` `a` `o`, or `c` after an operator; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels |
+| **VISUAL** | selecting | `v` `V` or the mouse |
+| **ANNOTATE** | typing a note or a comment | `a` or `s` in visual mode, <kbd>Space</kbd> in a review; <kbd>Enter</kbd> saves, <kbd>Shift</kbd>+<kbd>Enter</kbd> is a new line |
+| **REVIEW** | deciding on proposed changes | `gr`, or `winmore propose` |
 | **FORM** | answering a form | `winmore ask` |
-
-In a **review**: `n` `N` the next and previous undecided change, `]c` `[c` any change, `Enter` or `y` accept, `d` drop, `Space` comment, `c` your own wording, `u` undecide, `t` filter by category, `o` or `Tab` to the pane (`j k` scroll it), `:w` finish, `:review cancel`, `:review off` to edit the text meanwhile, `:accept all [category]`. `Esc` never cancels a review.
-
-In a **form**: `j k` `n` `N` between questions, `Tab` or `i` into one (`Tab` and `j k` walk its options), `Enter` or `Esc` out of it, `1`-`9` choose, `a` its comment box, `Enter` or `s` submit, `q q` cancel.
 
 ## Install
 
 ```sh
-./configure && make && make check && make install        # honours DESTDIR and --prefix
+./configure && make && make check && make install      # honours DESTDIR and --prefix
 ```
 
-`make install` also installs `sshw`, the man pages, and the page `viewer.html`. To try it without installing: `./winmore open FILE`.
-Under WSL the window opens on the Windows desktop in Edge or any Chromium browser; with none, open the address winmore prints in any browser.
-See [INSTALL](INSTALL).
+That installs `winmore`, `sshw`, the page `viewer.html` and the man pages. To try it first: `./winmore open FILE`. Under WSL the window opens on the Windows desktop in Edge or another Chromium browser; with none, open the address winmore prints in any browser. See [INSTALL](INSTALL).
 
-## Using it
+## Using winmore
 
 ```sh
 winmore open notes.txt            # a window; q quits, F1 shows the keys
-winmore goto 120                  # drive it from the shell (or from another program)
-winmore search 'error|warn'       # smart-case regex; n / N step through matches
+winmore goto 120                  # drive it from the shell, or from another program
+winmore search 'error|warn'       # smart-case regex; n and N step through the matches
 winmore mark 10-20 yellow         # shade lines
-winmore hl 'TODO' blue            # highlight a regex everywhere
 winmore status --text             # what the window shows right now
-winmore wait                      # block until q is pressed or the window closes
+winmore wait                      # block until the reader quits
 ```
 
-Every `winmore open FILE` starts its own server on a free port and opens its own window, so opening never disturbs another; `winmore windows` lists them, and with several open, commands ask which (or take `--port N`). `winmore stop` ends them.
+Each `winmore open` starts a server of its own on a free port and opens its own window; `winmore windows` lists them and `winmore stop` ends them.
 
-### Proposing changes, and talking about them
+### Keys in a review
 
-A program, or an assistant, writes its edits as JSON: where to find the text, what to put there, why, and optionally a category and a source.
+| key | does |
+|---|---|
+| <kbd>n</kbd> <kbd>N</kbd> | the next and previous undecided change (`]c` `[c` step through all of them) |
+| <kbd>Enter</kbd> or <kbd>y</kbd> | accept the change |
+| <kbd>d</kbd> | drop it: keep the original |
+| <kbd>Space</kbd> | comment on it; it turns amber until the proposer replies |
+| <kbd>c</kbd> | accept with your own wording |
+| <kbd>u</kbd> | undecide |
+| <kbd>t</kbd> | filter by category (`fact`, `tone`, `cut`, …) |
+| <kbd>o</kbd> or <kbd>Tab</kbd> | into the pane to scroll it; <kbd>Esc</kbd> comes back |
+| `:w` | finish: the accepted changes go in as one undo step |
+| `:review cancel` · `:review off` | give the review up · edit freely meanwhile (`:review on` returns) |
+
+<kbd>Esc</kbd> never cancels a review. Decisions and the whole discussion are saved beside the proposals as they are made, so a review can be closed and picked up again.
+
+### Proposing changes
+
+A program, or an assistant, writes its changes as JSON: where to find the text, what to put there, why, and optionally a category and a source.
 
 ```json
 {"edits": [
-  {"id": "t1", "category": "defect", "find": "very good", "replace": "good", "why": "filler"},
+  {"id": "t1", "category": "tone", "find": "very good", "replace": "good", "why": "filler"},
   {"id": "t2", "category": "fact", "find": "in 1949", "replace": "in 1948", "why": "the dates differ", "source": "[3]"}
 ]}
 ```
 
 ```sh
-winmore propose edits.json        # opens the review; the text is left as it is
-winmore review wait               # blocks until the reader comments on a change, and prints the comment
+winmore propose edits.json            # opens the review; the text itself is left as it is
+winmore review wait                   # blocks until the reader comments on a change, and prints it
 winmore review reply 2 --say "fair: here is the source" --replace "in 1948 (see [3])"
 ```
 
-An edit whose text is not found exactly once, or that touches text the reader marked *keep*, is listed apart and **never guessed at**. Decisions and discussion are saved beside the proposals (`edits.state.json`) as they are made, so a review can be closed and picked up again, and what was decided, and said, stays as a record.
+A change whose text is not found exactly once, or that touches text marked *keep*, is listed apart and **never guessed at**.
 
-### Questions for the person at the screen
+### Questions
 
 ```sh
 winmore ask questionnaire.json --wait     # prints the answers as JSON when the form is submitted
 ```
 
-Exit 0 means submitted, 3 cancelled. The format is in winmore(1) (QUESTION FORMS); [`examples/questionnaire.json`](examples/questionnaire.json) shows every kind of question. Every form with its answers is also kept in the chronicle archive.
+Exit status 0 is submitted, 3 cancelled. [`examples/questionnaire.json`](examples/questionnaire.json) shows every kind of question; the format is in winmore(1).
 
-### Notes, and the journal behind them
+### Notes and the journal
 
-Notes are kept in `~/.local/share/winmore/winmore.db` (SQLite), one row each: the file, the place, the words selected, the note, and **the text it was made against**, so a note can always be shown on its own revision. Every change to the notes (and to the reviews recorded beside them) is written to an **append-only journal by triggers inside the database**: when, who, which row, before and after. Nothing can edit or delete the journal, and the notes as they were after any entry can be rebuilt from it.
+Notes are kept in a SQLite database (`$XDG_DATA_HOME/winmore`), one row each: the file, the place, the words selected, the note, and **the text it was made against**. Every change to them is appended to a journal by triggers inside the database: when, who, which row, before and after. Nothing can edit or delete an entry, and the notes as they were after any entry can be rebuilt.
 
 ```sh
-winmore journal --limit 20        # the last changes, with who made them
+winmore journal --limit 20        # the last changes, and who made them
 winmore journal --verify          # replay the whole journal and compare it with the notes as they are
 ```
 
 ## Over ssh
 
 ```sh
-sshw myserver                     # a shell on myserver, as ssh would give you (your keys, your config)
-myserver$ winmore open notes.txt  # the window appears on your desktop; the file, git, filters and the model stay on myserver
+sshw myserver                     # a shell on myserver, as ssh gives it: your keys, your config
+myserver$ winmore open notes.txt  # the window appears on your desktop; file, git, filters and model stay there
 ```
 
-The first time a host has no winmore, sshw uploads one; nothing is installed system-wide. Every server holds a random secret and refuses requests without it. See [docs/ssh.md](docs/ssh.md) and sshw(1).
+If the host has no winmore, sshw uploads one; nothing is installed system-wide. Every server holds a random secret and refuses requests without it. See [docs/ssh.md](docs/ssh.md) and sshw(1).
 
 ## Configuration
 
-Environment variables: `WINMORE_PORT`, `WINMORE_BROWSER` (path to a browser), `WINMORE_HTML` (an alternative viewer page), `WINMORE_PROFILE` (the window's browser profile on Windows), `WINMORE_LLM` and `WINMORE_BACKEND` (which model `gr` asks). Data lives in `$XDG_DATA_HOME/winmore` (history, notes), per-window state in `$XDG_CACHE_HOME/winmore`.
+Environment variables: `WINMORE_PORT`, `WINMORE_BROWSER` (path to a browser), `WINMORE_HTML` (another viewer page), `WINMORE_PROFILE` (the window's browser profile on Windows), `WINMORE_LLM` and `WINMORE_BACKEND` (which model `gr` asks). Data goes in `$XDG_DATA_HOME/winmore` (history, notes), per-window state in `$XDG_CACHE_HOME/winmore`. See [winmore(1)](winmore.1).
 
 ## Status
 
-Built and tested on Linux (glibc), including under AddressSanitizer and UBSan (`make check-asan`; one source-loading test fails under the sanitizers, and did before the rename). Developed under WSL2 with the window on the Windows desktop. The page for a list's source is `winmore_source.h` (ABI 1). Reports from other systems are welcome.
+Built and tested on Linux (glibc), including under AddressSanitizer and UBSan (`make check-asan`; one source-loading test fails under the sanitizers, and did before the rename). The server is one C program and a page of JavaScript, so other Unixes should build it; reports are welcome.
 
 ## Credits and licence
 

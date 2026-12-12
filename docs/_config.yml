@@ -1,0 +1,9 @@
+# GitHub Pages (Jekyll) settings for the project site (https://moebiusv.github.io/winmore/); the page itself, index.md,
+# is made from README.md by tools/mkpages.sh
+title: winmore
+description: less is more.  but also, more is more.  A window for reading, marking up and arguing about text, with the keys of more and the modes of vi
+theme: jekyll-theme-cayman
+show_downloads: false
+markdown: kramdown
+kramdown:
+  parse_block_html: true
